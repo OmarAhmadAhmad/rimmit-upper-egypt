@@ -284,7 +284,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:820px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يتعرف النظام تلقائياً على الفرع (مثل ريمت بني سويف أو غيره)، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يتعرف النظام تلقائياً على الفرع، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -320,7 +320,7 @@
                 </div>
 
                 <h3>إدارة الفروع (ريمت والبنوك) وتغيير أكواد الدخول</h3>
-                <p style="font-size:12px;color:var(--muted);margin-top:-8px;">يمكنك هنا إضافة فروع جديدة مستقبلاً (مثل بنك القاهرة - بني سويف، بنك مصر، البنك الأهلي) وتحديد كود دخول خاص لكل مدير.</p>
+                <p style="font-size:12px;color:var(--muted);margin-top:-8px;">أضف فرعاً جديداً بكود مميز أو حدّث كود الدخول لأي فرع قائم؛ يتم تشفير الأكواد تلقائياً في قاعدة البيانات.</p>
                 <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-bottom:16px;">
                     <input type="text" id="newBranchAcc" placeholder="كود الفرع (مثلاً BDC_BENI_SUEF)">
                     <input type="text" id="newBranchName" placeholder="اسم الفرع (مثلاً بنك القاهرة بني سويف)">
@@ -330,7 +330,7 @@
                 <div class="table-wrapper">
                     <table style="min-width:500px;">
                         <thead>
-                            <tr><th>كود الفرع</th><th>اسم الفرع</th><th>كود الدخول الحالي</th></tr>
+                            <tr><th>كود الفرع</th><th>اسم الفرع</th><th>حالة الأمان</th></tr>
                         </thead>
                         <tbody id="branchesSettingsTable"></tbody>
                     </table>
@@ -386,7 +386,6 @@
     let failedAttempts = 0;
     let lockoutUntil = 0;
 
-    // توحيد مسمى الفرع القادم من ملفات الإكسل (مثل RIMMIT - BANI SWAIF) ليتطابق مع كود النظام
     function normalizeBranchCode(rawVal) {
         const s = String(rawVal || '').trim().toUpperCase();
         if (!s) return 'BENI_SUEF';
@@ -783,8 +782,9 @@
                     if (!mtcn) mtcn = `AUTO_${Date.now()}_${idx}`;
 
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
+                    const mappedBranch = normalizeBranchCode(rawBranchFromFile);
                     const targetBranch = authSession.isAdmin
-                        ? normalizeBranchCode(rawBranchFromFile)
+                        ? (branchesNamesMap.has(mappedBranch) ? mappedBranch : authSession.acc)
                         : authSession.acc;
                     affectedBranches.add(targetBranch);
 
@@ -1056,7 +1056,7 @@
             <tr>
                 <td><strong>${b.branch_account_no}</strong></td>
                 <td>${b.branch_name}</td>
-                <td><code>${b.access_pin}</code></td>
+                <td><span class="pill pill-regular">مشفر ومؤمن</span></td>
             </tr>
         `).join('');
     }
@@ -1078,7 +1078,7 @@
         document.getElementById('newBranchPin').value = '';
         await loadAdminBranchesTable();
         await loadLoginBranches();
-        alert('تم تحديث بيانات الفرع وكود الدخول!');
+        alert('تم تحديث بيانات الفرع وتشفير كود الدخول بنجاح!');
     }
 
     function exportFilteredExcel() {
