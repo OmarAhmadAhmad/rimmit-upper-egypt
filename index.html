@@ -279,7 +279,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:750px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتحديث أرشيف وحركات الفرع (Excel / CSV)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع ملف اللوج الخام كما يخرج من السيستم مباشرة. سيقوم النظام تلقائياً بتحديد الفرع من عمود <b>Branch Account No</b> (أو ربطه بالفرع الحالي)، ومنع تكرار الحوالات عبر <b>MTCN</b>، ودمج أرقام التليفونات، وحساب السكور والعملات (EGP / USD / EUR).
+                    ارفع ملف اللوج الخام كما يخرج من السيستم مباشرة. سيقوم النظام تلقائياً باكتشاف صف العناوين وتحديد الفرع، ومنع تكرار الحوالات عبر <b>MTCN</b>، ودمج أرقام التليفونات، وحساب السكور والعملات (EGP / USD / EUR).
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -360,7 +360,6 @@
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpndGtnYWh1anF1cXdjdWJ6amt1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMTAwNjUsImV4cCI6MjExMTc4NjA2NX0.TYr5xo43hSdMWPhBP0ptSFbk8D0I8xv7WyHmpQeX_hM';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // قائمة الفروع الافتراضية المدمجة لضمان عمل الدخول فوراً
     let branchesList = [
         { branch_account_no: 'BENI_SUEF', branch_name: 'فرع بني سويف', access_pin: '1001' },
         { branch_account_no: 'ADMIN_ALL', branch_name: 'إدارة منطقة الصعيد (كل الفروع)', access_pin: '9999' },
@@ -402,9 +401,7 @@
                 document.getElementById('dbStatusMsg').textContent = 'متصل بقاعدة البيانات السحابية ✓';
                 document.getElementById('dbStatusMsg').style.color = '#10b981';
             }
-        } catch (e) {
-            console.error(e);
-        }
+        } catch (e) { console.error(e); }
     }
 
     async function fetchRates() {
@@ -596,7 +593,7 @@
         const bar = document.getElementById('uploadProgressBar');
         statusBox.classList.remove('hidden');
         statusText.style.color = 'var(--text)';
-        statusText.textContent = 'جاري قراءة وتحليل صفوف الملف...';
+        statusText.textContent = 'جاري فحص هيكل الملف وقراءة الصفوف...';
         bar.style.width = '20%';
 
         const reader = new FileReader();
@@ -605,30 +602,52 @@
                 const data = new Uint8Array(e.target.result);
                 const workbook = XLSX.read(data, { type: 'array', cellDates: true });
                 const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+                
+                const rawMatrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                if (!rawMatrix.length) throw new Error('الملف فارغ تماماً!');
 
-                if (!rows.length) throw new Error('الملف فارغ!');
-                statusText.textContent = `تم قراءة ${rows.length} صف. جاري تنظيف البيانات وحفظ الحركات...`;
+                let headerRowIndex = 0;
+                const knownHeaders = ['MTCN', 'TXN REF', 'RECEIVER NAME', 'CUSTOMER', 'ACTUAL PAYOUT', 'CREATION DATE', 'اسم العميل'];
+                for (let i = 0; i < Math.min(15, rawMatrix.length); i++) {
+                    const rowStr = rawMatrix[i].join(' ').toUpperCase();
+                    if (knownHeaders.some(h => rowStr.includes(h))) {
+                        headerRowIndex = i;
+                        break;
+                    }
+                }
+
+                const rows = XLSX.utils.sheet_to_json(firstSheet, { range: headerRowIndex, defval: '' });
+                if (!rows.length) throw new Error('لم يتم العثور على صفوف بيانات تحت العناوين!');
+
+                statusText.textContent = `تم اكتشاف ${rows.length} صف بيانات. جاري المعالجة والحفظ...`;
                 bar.style.width = '45%';
 
                 const txnsMap = new Map();
                 const detectedBranches = new Set();
 
-                rows.forEach(r => {
-                    const mtcn = String(r['MTCN'] || r['Txn Ref No.'] || '').trim();
-                    if (!mtcn) return;
-
-                    const rawName = String(r['Receiver Name - IBAG'] || r['Receiver Name - WU'] || '').trim().toUpperCase();
-                    if (!rawName) return;
-
-                    let branchAcc = String(r['Branch Account No'] || '').trim();
-                    if (!branchAcc && currentUserBranch.branch_account_no !== 'ADMIN_ALL') {
-                        branchAcc = currentUserBranch.branch_account_no;
+                const getVal = (row, possibleKeys) => {
+                    const rowKeys = Object.keys(row);
+                    for (let pk of possibleKeys) {
+                        const found = rowKeys.find(rk => rk.trim().toUpperCase() === pk.toUpperCase() || rk.trim().toUpperCase().includes(pk.toUpperCase()));
+                        if (found && row[found] !== '') return row[found];
                     }
-                    if (!branchAcc) branchAcc = 'BENI_SUEF';
+                    return '';
+                };
+
+                rows.forEach((r, idx) => {
+                    const rawName = String(getVal(r, ['Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name', 'Customer Name', 'اسم العميل'])).trim().toUpperCase();
+                    if (!rawName || rawName === 'TOTAL' || rawName === 'الإجمالي') return;
+
+                    let mtcn = String(getVal(r, ['MTCN', 'Txn Ref No.', 'PO Number', 'رقم الحوالة'])).trim();
+                    if (!mtcn) mtcn = `AUTO_${Date.now()}_${idx}`;
+
+                    let branchAcc = String(getVal(r, ['Branch Account No', 'Branch', 'الفرع'])).trim();
+                    if (!branchAcc) {
+                        branchAcc = (currentUserBranch.branch_account_no !== 'ADMIN_ALL') ? currentUserBranch.branch_account_no : 'BENI_SUEF';
+                    }
                     detectedBranches.add(branchAcc);
 
-                    let cDate = r['Creation Date'];
+                    let cDate = getVal(r, ['Creation Date', 'Date', 'تاريخ']);
                     let formattedDate = null;
                     if (cDate instanceof Date && !isNaN(cDate)) {
                         formattedDate = cDate.toISOString().split('T')[0];
@@ -638,27 +657,32 @@
                     }
                     if (!formattedDate) formattedDate = new Date().toISOString().split('T')[0];
 
-                    const curr = String(r['Payout Currency'] || 'EGP').trim().toUpperCase();
-                    const amt = parseFloat(String(r['Actual Payout Amount'] || '0').replace(/,/g, '')) || 0;
-                    const phone = String(r['Receiver Telephone Number'] || '').trim();
+                    const curr = String(getVal(r, ['Payout Currency', 'Currency', 'العملة']) || 'EGP').trim().toUpperCase();
+                    const amt = parseFloat(String(getVal(r, ['Actual Payout Amount', 'Expected Payout Amount', 'Amount', 'المبلغ']) || '0').replace(/,/g, '')) || 0;
+                    const phone = String(getVal(r, ['Receiver Telephone Number', 'Phone', 'Mobile', 'التليفون'])).trim();
 
                     txnsMap.set(mtcn, {
                         mtcn,
-                        txn_ref_no: String(r['Txn Ref No.'] || ''),
+                        txn_ref_no: String(getVal(r, ['Txn Ref No.']) || ''),
                         branch_account_no: branchAcc,
-                        terminal_id: String(r['Terminal Id'] || ''),
-                        operator_id: String(r['Operator Id'] || ''),
+                        terminal_id: String(getVal(r, ['Terminal Id']) || ''),
+                        operator_id: String(getVal(r, ['Operator Id']) || ''),
                         receiver_name: rawName,
                         receiver_phone: phone,
                         creation_date: formattedDate,
-                        payout_time: String(r['Payout Time'] || ''),
+                        payout_time: String(getVal(r, ['Payout Time']) || ''),
                         payout_currency: curr,
                         actual_payout_amount: amt,
-                        sender_full_name: String(r['Sender Full Name'] || '').trim().toUpperCase(),
-                        sending_country: String(r['Sending Country'] || '').trim().toUpperCase(),
-                        trx_type: String(r['TRX Type'] || '').trim()
+                        sender_full_name: String(getVal(r, ['Sender Full Name', 'Sender']) || '').trim().toUpperCase(),
+                        sending_country: String(getVal(r, ['Sending Country', 'Country']) || '').trim().toUpperCase(),
+                        trx_type: String(getVal(r, ['TRX Type']) || '').trim()
                     });
                 });
+
+                const txnsArray = Array.from(txnsMap.values());
+                if (txnsArray.length === 0) {
+                    throw new Error('لم يتم التعرف على أسماء العملاء في الملف. تأكد أن الملف هو شيت اللوج الخام.');
+                }
 
                 for (let acc of detectedBranches) {
                     if (!branchesList.some(b => b.branch_account_no === acc)) {
@@ -666,14 +690,13 @@
                     }
                 }
 
-                const txnsArray = Array.from(txnsMap.values());
                 for (let i = 0; i < txnsArray.length; i += 500) {
                     const chunk = txnsArray.slice(i, i + 500);
                     const { error } = await sb.from('transactions').upsert(chunk, { onConflict: 'mtcn' });
                     if (error) throw error;
                 }
 
-                statusText.textContent = 'جاري تجميع ملفات العملاء وحساب معادلة RFM والعملات والمخاطر...';
+                statusText.textContent = `تم حفظ ${txnsArray.length} حركة. جاري حساب تصنيفات العملاء والسكور...`;
                 bar.style.width = '75%';
 
                 for (let acc of detectedBranches) {
@@ -681,13 +704,15 @@
                 }
 
                 bar.style.width = '100%';
-                statusText.textContent = `تم التحديث بنجاح! تمت معالجة ${txnsArray.length} حركة وتحديث تصنيفات العملاء.`;
+                const branchesNames = Array.from(detectedBranches).join(' , ');
+                statusText.textContent = `تم التحديث بنجاح! تمت معالجة ${txnsArray.length} حركة وتخزينها تحت رقم الفرع: (${branchesNames}). انتقل لتبويب "لوحة المتابعة والعملاء" لمشاهدتها.`;
                 statusText.style.color = 'var(--success)';
+                
                 await fetchBranches();
                 await loadCustomers();
 
             } catch (err) {
-                statusText.textContent = 'حدث خطأ أثناء المعالجة: ' + err.message;
+                statusText.textContent = 'تنبيه: ' + err.message;
                 statusText.style.color = 'var(--danger)';
             }
         };
