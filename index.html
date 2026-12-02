@@ -105,6 +105,11 @@
         .upload-zone {
             border: 2px dashed #cbd5e1; border-radius: 16px; padding: 40px 20px; text-align: center; background: #fff; cursor: pointer;
         }
+        .log-box {
+            margin-top: 12px; background: #0f172a; color: #e2e8f0; border-radius: 10px;
+            padding: 12px; font-size: 12px; max-height: 220px; overflow-y: auto;
+            direction: ltr; text-align: left; font-family: monospace; line-height: 1.5;
+        }
         .hidden { display: none !important; }
         .loader { text-align: center; padding: 20px; font-weight: 700; color: var(--primary); }
     </style>
@@ -276,10 +281,10 @@
         </div>
 
         <div id="uploadTab" class="hidden">
-            <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:750px;margin:0 auto;">
+            <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:820px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    يمكنك رفع أي ملف لوج (حالي أو لسنوات سابقة أو غير مرتب). سيقوم النظام تلقائياً بتجميعه تحت الفرع ومنع تكرار الحوالات عبر <b>MTCN</b>، ودمج أرقام التليفونات، وإعادة ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يقرأ النظام العناوين بذكاء ويتكيف تلقائياً مع أي تحديثات في مسميات الأعمدة، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -291,9 +296,10 @@
 
                 <div id="uploadStatus" class="hidden" style="margin-top:20px;padding:16px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);">
                     <div id="uploadProgressText" style="font-weight:700;margin-bottom:8px;">جاري قراءة الملف...</div>
-                    <div style="width:100%;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;">
+                    <div style="width:100%;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;margin-bottom:10px;">
                         <div id="uploadProgressBar" style="width:0%;height:100%;background:var(--success);transition:0.3s;"></div>
                     </div>
+                    <div id="uploadLogBox" class="log-box hidden"></div>
                 </div>
             </div>
         </div>
@@ -376,9 +382,16 @@
     let exchangeRates = { usd_to_egp: 50, eur_to_egp: 54 };
     let selectedCustomerId = null;
 
-    // حماية ضد التخمين الآلي (Rate Limiting)
     let failedAttempts = 0;
     let lockoutUntil = 0;
+
+    function appendUploadLog(msg) {
+        const logBox = document.getElementById('uploadLogBox');
+        logBox.classList.remove('hidden');
+        const timeStr = new Date().toLocaleTimeString('en-GB');
+        logBox.innerHTML += `[${timeStr}] ${msg}<br>`;
+        logBox.scrollTop = logBox.scrollHeight;
+    }
 
     window.onload = async () => {
         if (window.lucide) lucide.createIcons();
@@ -425,7 +438,7 @@
         if (error || !data || data.length === 0) {
             failedAttempts += 1;
             if (failedAttempts >= 3) {
-                lockoutUntil = Date.now() + (3 * 60 * 1000); // قفل 3 دقائق
+                lockoutUntil = Date.now() + (3 * 60 * 1000);
                 failedAttempts = 0;
                 err.textContent = 'تجاوزت الحد المسموح (3 محاولات). تم قفل الدخول لمدة 3 دقائق.';
             } else {
@@ -616,6 +629,7 @@
         return branchesNamesMap.get(accNo) || accNo;
     }
 
+    // محرك قراءة مرن يتأقلم مع تحديثات السيستم + سجل عمليات واضح
     async function processExcelUpload(event) {
         const file = event.target.files[0];
         if (!file) return;
@@ -623,10 +637,16 @@
         const statusBox = document.getElementById('uploadStatus');
         const statusText = document.getElementById('uploadProgressText');
         const bar = document.getElementById('uploadProgressBar');
+        const logBox = document.getElementById('uploadLogBox');
+
         statusBox.classList.remove('hidden');
+        logBox.innerHTML = '';
+        logBox.classList.remove('hidden');
         statusText.style.color = 'var(--text)';
-        statusText.textContent = 'جاري فحص الملف وقراءة الصفوف...';
-        bar.style.width = '20%';
+        statusText.textContent = 'جاري فحص الملف واكتشاف الأعمدة تلقائياً...';
+        bar.style.width = '15%';
+
+        appendUploadLog(`File selected: ${file.name}`);
 
         const reader = new FileReader();
         reader.onload = async (e) => {
@@ -638,80 +658,156 @@
                 const rawMatrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
                 if (!rawMatrix.length) throw new Error('الملف فارغ تماماً!');
 
+                // اكتشاف أذكى صف عناوين في أول 30 صف
                 let headerRowIndex = 0;
-                const knownHeaders = ['MTCN', 'TXN REF', 'RECEIVER NAME', 'CUSTOMER', 'ACTUAL PAYOUT', 'CREATION DATE', 'اسم العميل'];
-                for (let i = 0; i < Math.min(15, rawMatrix.length); i++) {
-                    const rowStr = rawMatrix[i].join(' ').toUpperCase();
-                    if (knownHeaders.some(h => rowStr.includes(h))) {
+                const headerSignals = [
+                    'MTCN', 'TXN REF', 'RECEIVER', 'BENEFICIARY', 'PAYEE', 'CLIENT', 'CUSTOMER',
+                    'PAYOUT', 'AMOUNT', 'CREATION DATE', 'CURRENCY', 'SENDER', 'COUNTRY', 'BRANCH',
+                    'العميل', 'المستفيد', 'الاسم', 'الحوالة', 'المبلغ', 'التاريخ', 'العملة'
+                ];
+
+                let bestScore = -1;
+                for (let i = 0; i < Math.min(30, rawMatrix.length); i++) {
+                    const cells = rawMatrix[i].map(x => String(x || '').trim().toUpperCase()).filter(Boolean);
+                    if (cells.length < 2) continue;
+                    let score = 0;
+                    cells.forEach(cell => {
+                        if (headerSignals.some(sig => cell.includes(sig))) score += 2;
+                    });
+                    if (score > bestScore) {
+                        bestScore = score;
                         headerRowIndex = i;
-                        break;
                     }
                 }
 
                 const rows = XLSX.utils.sheet_to_json(firstSheet, { range: headerRowIndex, defval: '' });
                 if (!rows.length) throw new Error('لم يتم العثور على صفوف بيانات تحت العناوين!');
 
-                statusText.textContent = `تم اكتشاف ${rows.length} صف. جاري التجميع ومنع التكرار...`;
-                bar.style.width = '45%';
+                const detectedCols = Object.keys(rows[0] || {});
+                appendUploadLog(`Header row detected at index ${headerRowIndex} (${detectedCols.length} columns).`);
+                appendUploadLog(`Columns: ${detectedCols.join(' | ')}`);
 
-                const txnsMap = new Map();
-                const affectedBranches = new Set();
+                // دالة مطابقة ذكية للأعمدة حتى لو تغيرت الصياغة في تحديث السيستم
+                const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+                const normCols = detectedCols.map(c => ({ raw: c, norm: normalize(c) }));
 
-                const getVal = (row, possibleKeys) => {
-                    const rowKeys = Object.keys(row);
-                    for (let pk of possibleKeys) {
-                        const found = rowKeys.find(rk => rk.trim().toUpperCase() === pk.toUpperCase() || rk.trim().toUpperCase().includes(pk.toUpperCase()));
-                        if (found && row[found] !== '') return row[found];
+                const findColumnValue = (row, exactHints, tokenGroups) => {
+                    // 1. مطابقة مباشرة أو شبه مباشرة
+                    for (let h of exactHints) {
+                        const nh = normalize(h);
+                        const match = normCols.find(c => c.norm === nh || c.norm.includes(nh));
+                        if (match && String(row[match.raw] ?? '').trim() !== '') {
+                            return row[match.raw];
+                        }
+                    }
+                    // 2. مطابقة حسب الكلمات الدلالية (تعمل حتى لو السيستم غير اسم العمود)
+                    for (let group of tokenGroups) {
+                        const match = normCols.find(c => group.every(tok => c.norm.includes(normalize(tok))));
+                        if (match && String(row[match.raw] ?? '').trim() !== '') {
+                            return row[match.raw];
+                        }
                     }
                     return '';
                 };
 
-                rows.forEach((r, idx) => {
-                    const rawName = String(getVal(r, ['Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name', 'Customer Name', 'اسم العميل'])).trim().toUpperCase();
-                    if (!rawName || rawName === 'TOTAL' || rawName === 'الإجمالي') return;
+                statusText.textContent = `تمت قراءة ${rows.length} صف. جاري استخراج وتنظيف الحركات...`;
+                bar.style.width = '40%';
 
-                    let mtcn = String(getVal(r, ['MTCN', 'Txn Ref No.', 'PO Number', 'رقم الحوالة'])).trim();
+                const txnsMap = new Map();
+                const affectedBranches = new Set();
+                let skippedRows = 0;
+
+                rows.forEach((r, idx) => {
+                    let rawName = String(findColumnValue(
+                        r,
+                        ['Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name', 'Beneficiary Name', 'Customer Name', 'اسم المستفيد', 'اسم العميل'],
+                        [['receiver', 'name'], ['beneficiary', 'name'], ['customer', 'name'], ['client', 'name'], ['payee'], ['receiver'], ['beneficiary'], ['customer'], ['اسم'], ['مستفيد'], ['عميل']]
+                    )).trim().toUpperCase().replace(/\s+/g, ' ');
+
+                    if (!rawName || ['TOTAL', 'GRAND TOTAL', 'SUBTOTAL', 'الإجمالي', 'المجموع', 'N/A', 'NULL', '-'].includes(rawName)) {
+                        skippedRows++;
+                        return;
+                    }
+
+                    let mtcn = String(findColumnValue(
+                        r,
+                        ['MTCN', 'Txn Ref No.', 'PO Number', 'رقم الحوالة'],
+                        [['mtcn'], ['txn', 'ref'], ['reference'], ['حوالة'], ['مرجع']]
+                    )).trim();
                     if (!mtcn) mtcn = `AUTO_${Date.now()}_${idx}`;
 
                     const targetBranch = authSession.isAdmin
-                        ? (String(getVal(r, ['Branch Account No', 'Branch', 'الفرع'])).trim() || 'BENI_SUEF')
+                        ? (String(findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']])).trim() || 'BENI_SUEF')
                         : authSession.acc;
                     affectedBranches.add(targetBranch);
 
-                    let cDate = getVal(r, ['Creation Date', 'Date', 'تاريخ']);
+                    let cDate = findColumnValue(
+                        r,
+                        ['Creation Date', 'Payout Date', 'Transaction Date', 'Date', 'تاريخ'],
+                        [['creation', 'date'], ['payout', 'date'], ['txn', 'date'], ['date'], ['تاريخ']]
+                    );
                     let formattedDate = null;
                     if (cDate instanceof Date && !isNaN(cDate)) {
                         formattedDate = cDate.toISOString().split('T')[0];
+                    } else if (typeof cDate === 'number' && cDate > 20000) {
+                        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+                        const d = new Date(excelEpoch.getTime() + cDate * 86400000);
+                        if (!isNaN(d)) formattedDate = d.toISOString().split('T')[0];
                     } else if (typeof cDate === 'string' && cDate.trim()) {
                         const parsed = new Date(cDate);
                         if (!isNaN(parsed)) formattedDate = parsed.toISOString().split('T')[0];
                     }
                     if (!formattedDate) formattedDate = new Date().toISOString().split('T')[0];
 
-                    const curr = String(getVal(r, ['Payout Currency', 'Currency', 'العملة']) || 'EGP').trim().toUpperCase();
-                    const amt = parseFloat(String(getVal(r, ['Actual Payout Amount', 'Expected Payout Amount', 'Amount', 'المبلغ']) || '0').replace(/,/g, '')) || 0;
-                    const phone = String(getVal(r, ['Receiver Telephone Number', 'Phone', 'Mobile', 'التليفون'])).trim();
+                    let curr = String(findColumnValue(
+                        r,
+                        ['Payout Currency', 'Currency', 'العملة'],
+                        [['currency'], ['curr'], ['عملة']]
+                    ) || 'EGP').trim().toUpperCase();
+                    if (curr.includes('USD') || curr.includes('DOLLAR') || curr.includes('$')) curr = 'USD';
+                    else if (curr.includes('EUR') || curr.includes('EURO') || curr.includes('€')) curr = 'EUR';
+                    else curr = 'EGP';
+
+                    const amtRaw = String(findColumnValue(
+                        r,
+                        ['Actual Payout Amount', 'Expected Payout Amount', 'Payout Amount', 'Amount', 'المبلغ'],
+                        [['actual', 'payout'], ['payout', 'amount'], ['amount'], ['مبلغ']]
+                    ) || '0').replace(/[^0-9.-]/g, '');
+                    const amt = parseFloat(amtRaw) || 0;
+
+                    const phone = String(findColumnValue(
+                        r,
+                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
+                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
+                    )).trim();
 
                     txnsMap.set(mtcn, {
                         mtcn,
-                        txn_ref_no: String(getVal(r, ['Txn Ref No.']) || ''),
+                        txn_ref_no: String(findColumnValue(r, ['Txn Ref No.', 'Txn Ref'], [['txn', 'ref']]) || ''),
                         branch_account_no: targetBranch,
-                        terminal_id: String(getVal(r, ['Terminal Id']) || ''),
-                        operator_id: String(getVal(r, ['Operator Id']) || ''),
+                        terminal_id: String(findColumnValue(r, ['Terminal Id'], [['terminal']]) || ''),
+                        operator_id: String(findColumnValue(r, ['Operator Id'], [['operator']]) || ''),
                         receiver_name: rawName,
                         receiver_phone: phone,
                         creation_date: formattedDate,
-                        payout_time: String(getVal(r, ['Payout Time']) || ''),
+                        payout_time: String(findColumnValue(r, ['Payout Time'], [['payout', 'time'], ['time']]) || ''),
                         payout_currency: curr,
                         actual_payout_amount: amt,
-                        sender_full_name: String(getVal(r, ['Sender Full Name', 'Sender']) || '').trim().toUpperCase(),
-                        sending_country: String(getVal(r, ['Sending Country', 'Country']) || '').trim().toUpperCase(),
-                        trx_type: String(getVal(r, ['TRX Type']) || '').trim()
+                        sender_full_name: String(findColumnValue(r, ['Sender Full Name', 'Sender Name', 'Sender', 'الراسل'], [['sender', 'name'], ['sender'], ['راسل']]) || '').trim().toUpperCase(),
+                        sending_country: String(findColumnValue(r, ['Sending Country', 'Country', 'الدولة'], [['sending', 'country'], ['country'], ['دولة']]) || '').trim().toUpperCase(),
+                        trx_type: String(findColumnValue(r, ['TRX Type', 'Type'], [['trx', 'type'], ['type']]) || '').trim()
                     });
                 });
 
                 const txnsArray = Array.from(txnsMap.values());
-                if (txnsArray.length === 0) throw new Error('لم يتم التعرف على أسماء العملاء في الملف.');
+                appendUploadLog(`Valid transactions: ${txnsArray.length} | Skipped empty/total rows: ${skippedRows}`);
+
+                if (txnsArray.length === 0) {
+                    throw new Error('لم يتم العثور على صفوف عملاء صالحة في الملف.');
+                }
+
+                statusText.textContent = `جاري حفظ ${txnsArray.length} حركة في قاعدة البيانات...`;
+                bar.style.width = '60%';
 
                 for (let i = 0; i < txnsArray.length; i += 400) {
                     const chunk = txnsArray.slice(i, i + 400);
@@ -724,20 +820,23 @@
                 }
 
                 statusText.textContent = 'جاري إعادة ترتيب التواريخ وحساب RFM والعملات على كامل أرشيف الفرع...';
-                bar.style.width = '75%';
+                bar.style.width = '80%';
 
                 for (let acc of affectedBranches) {
                     await recalculateBranchCustomers(acc);
+                    appendUploadLog(`Recalculated RFM & currencies for branch: ${acc}`);
                 }
 
                 bar.style.width = '100%';
-                statusText.textContent = `تم التجميع والتحديث بنجاح! تمت معالجة ${txnsArray.length} حركة وتحديث تصنيفات العملاء.`;
+                statusText.textContent = `تم التجميع والتحديث بنجاح! تمت معالجة ${txnsArray.length} حركة.`;
                 statusText.style.color = 'var(--success)';
+                appendUploadLog('Upload and recalculation completed successfully.');
                 await loadCustomers();
 
             } catch (err) {
                 statusText.textContent = 'تنبيه: ' + err.message;
                 statusText.style.color = 'var(--danger)';
+                appendUploadLog(`ERROR: ${err.message}`);
             }
         };
         reader.readAsArrayBuffer(file);
