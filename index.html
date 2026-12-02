@@ -281,7 +281,7 @@
         </div>
 
         <div id="uploadTab" class="hidden">
-            <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:820px;margin:0 auto;">
+            <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
                     ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يتعرف النظام تلقائياً على الفرع، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
@@ -300,6 +300,30 @@
                         <div id="uploadProgressBar" style="width:0%;height:100%;background:var(--success);transition:0.3s;"></div>
                     </div>
                     <div id="uploadLogBox" class="log-box hidden"></div>
+                </div>
+
+                <div style="margin-top:28px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                        <h3 style="margin:0;">سجل عمليات الرفع المحفوظ في قاعدة البيانات</h3>
+                        <button class="btn btn-sm btn-outline" onclick="loadUploadLogsTable()">تحديث السجل</button>
+                    </div>
+                    <div class="table-wrapper">
+                        <table style="min-width:650px;">
+                            <thead>
+                                <tr>
+                                    <th>التاريخ والوقت</th>
+                                    <th>اسم الملف</th>
+                                    <th>الفرع المستهدف</th>
+                                    <th>الحركات السليمة</th>
+                                    <th>المتخطاة</th>
+                                    <th>الحالة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="uploadLogsTableBody">
+                                <tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد سجلات بعد.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -500,6 +524,7 @@
         }
 
         await loadCustomers();
+        await loadUploadLogsTable();
     }
 
     function logout() {
@@ -513,8 +538,39 @@
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.getElementById(tabId).classList.remove('hidden');
         if (tabId === 'dashboardTab') document.getElementById('tab-dashboard').classList.add('active');
-        if (tabId === 'uploadTab') document.getElementById('tab-upload').classList.add('active');
+        if (tabId === 'uploadTab') {
+            document.getElementById('tab-upload').classList.add('active');
+            loadUploadLogsTable();
+        }
         if (tabId === 'settingsTab') document.getElementById('tab-settings').classList.add('active');
+    }
+
+    async function loadUploadLogsTable() {
+        if (!authSession.acc || !authSession.pin) return;
+        try {
+            const { data, error } = await sb.rpc('get_upload_logs', {
+                p_auth_acc: authSession.acc,
+                p_auth_pin: authSession.pin
+            });
+            const tbody = document.getElementById('uploadLogsTableBody');
+            if (error || !data || !data.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد سجلات رفع محفوظة بعد.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(row => {
+                const dt = new Date(row.uploaded_at).toLocaleString('ar-EG');
+                return `
+                    <tr>
+                        <td>${dt}</td>
+                        <td><strong>${row.file_name}</strong></td>
+                        <td>${getBranchName(row.target_branch_acc)}</td>
+                        <td><strong style="color:var(--success);">${row.valid_txns_count}</strong></td>
+                        <td>${row.skipped_rows_count}</td>
+                        <td><small>${row.status_msg}</small></td>
+                    </tr>
+                `;
+            }).join('');
+        } catch (e) {}
     }
 
     async function loadCustomers() {
@@ -784,7 +840,7 @@
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
                     const mappedBranch = normalizeBranchCode(rawBranchFromFile);
                     const targetBranch = authSession.isAdmin
-                        ? (branchesNamesMap.has(mappedBranch) ? mappedBranch : authSession.acc)
+                        ? (branchesNamesMap.has(mappedBranch) && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
                         : authSession.acc;
                     affectedBranches.add(targetBranch);
 
@@ -872,6 +928,17 @@
                 for (let acc of affectedBranches) {
                     await recalculateBranchCustomers(acc);
                     appendUploadLog(`Recalculated RFM & currencies for branch: ${getBranchName(acc)} (${acc})`);
+                    try {
+                        await sb.rpc('record_upload_log', {
+                            p_auth_acc: authSession.acc,
+                            p_auth_pin: authSession.pin,
+                            p_target_branch: acc,
+                            p_file_name: file.name,
+                            p_valid_count: txnsArray.length,
+                            p_skipped_count: skippedRows,
+                            p_status_msg: 'تم الرفع وإعادة الحساب بنجاح'
+                        });
+                    } catch (e) {}
                 }
 
                 bar.style.width = '100%';
@@ -879,6 +946,7 @@
                 statusText.style.color = 'var(--success)';
                 appendUploadLog('Upload and recalculation completed successfully.');
                 await loadCustomers();
+                await loadUploadLogsTable();
 
             } catch (err) {
                 statusText.textContent = 'تنبيه: ' + err.message;
