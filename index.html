@@ -107,7 +107,7 @@
         }
         .log-box {
             margin-top: 12px; background: #0f172a; color: #e2e8f0; border-radius: 10px;
-            padding: 12px; font-size: 12px; max-height: 220px; overflow-y: auto;
+            padding: 12px; font-size: 12px; max-height: 240px; overflow-y: auto;
             direction: ltr; text-align: left; font-family: monospace; line-height: 1.5;
         }
         .hidden { display: none !important; }
@@ -629,7 +629,7 @@
         return branchesNamesMap.get(accNo) || accNo;
     }
 
-    // محرك قراءة مرن يتأقلم مع تحديثات السيستم + سجل عمليات واضح
+    // قراءة ذكية مبنية على المصفوفة الخام للتعامل مع الخلايا المدمجة وترويسة Branch Log Report
     async function processExcelUpload(event) {
         const file = event.target.files[0];
         if (!file) return;
@@ -655,23 +655,25 @@
                 const workbook = XLSX.read(data, { type: 'array', cellDates: true });
                 const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
                 
-                const rawMatrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
-                if (!rawMatrix.length) throw new Error('الملف فارغ تماماً!');
+                const matrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                if (!matrix.length) throw new Error('الملف فارغ تماماً!');
 
-                // اكتشاف أذكى صف عناوين في أول 30 صف
-                let headerRowIndex = 0;
                 const headerSignals = [
                     'MTCN', 'TXN REF', 'RECEIVER', 'BENEFICIARY', 'PAYEE', 'CLIENT', 'CUSTOMER',
                     'PAYOUT', 'AMOUNT', 'CREATION DATE', 'CURRENCY', 'SENDER', 'COUNTRY', 'BRANCH',
-                    'العميل', 'المستفيد', 'الاسم', 'الحوالة', 'المبلغ', 'التاريخ', 'العملة'
+                    'TERMINAL', 'OPERATOR', 'العميل', 'المستفيد', 'الاسم', 'الحوالة', 'المبلغ', 'التاريخ', 'العملة'
                 ];
 
-                let bestScore = -1;
-                for (let i = 0; i < Math.min(30, rawMatrix.length); i++) {
-                    const cells = rawMatrix[i].map(x => String(x || '').trim().toUpperCase()).filter(Boolean);
-                    if (cells.length < 2) continue;
+                let headerRowIndex = -1;
+                let bestScore = 0;
+
+                for (let i = 0; i < Math.min(40, matrix.length); i++) {
+                    const rowCells = matrix[i].map(x => String(x || '').trim().toUpperCase());
+                    const nonEmpty = rowCells.filter(Boolean);
+                    if (nonEmpty.length < 3) continue;
+
                     let score = 0;
-                    cells.forEach(cell => {
+                    nonEmpty.forEach(cell => {
                         if (headerSignals.some(sig => cell.includes(sig))) score += 2;
                     });
                     if (score > bestScore) {
@@ -680,27 +682,52 @@
                     }
                 }
 
-                const rows = XLSX.utils.sheet_to_json(firstSheet, { range: headerRowIndex, defval: '' });
-                if (!rows.length) throw new Error('لم يتم العثور على صفوف بيانات تحت العناوين!');
+                if (headerRowIndex === -1) {
+                    throw new Error('لم يتم العثور على صف عناوين واضح في أول 40 صفاً.');
+                }
 
-                const detectedCols = Object.keys(rows[0] || {});
-                appendUploadLog(`Header row detected at index ${headerRowIndex} (${detectedCols.length} columns).`);
-                appendUploadLog(`Columns: ${detectedCols.join(' | ')}`);
+                // بناء أسماء الأعمدة مع معالجة أي خلية مدمجة أو عمود فارغ الاسم
+                const rawHeaderRow = matrix[headerRowIndex];
+                const headers = rawHeaderRow.map((cell, colIdx) => {
+                    const cleaned = String(cell || '').trim();
+                    return cleaned ? cleaned : `COL_${colIdx}`;
+                });
 
-                // دالة مطابقة ذكية للأعمدة حتى لو تغيرت الصياغة في تحديث السيستم
+                appendUploadLog(`Header row detected at row ${headerRowIndex + 1}. Detected columns: ${headers.filter(h => !h.startsWith('COL_')).join(' | ')}`);
+
+                const dataRows = matrix.slice(headerRowIndex + 1).filter(r =>
+                    Array.isArray(r) && r.some(cell => String(cell ?? '').trim() !== '')
+                );
+
+                if (!dataRows.length) throw new Error('لا توجد صفوف بيانات أسفل صف العناوين.');
+
+                // تحويل كل صف إلى كائن حسب رقم العمود (أكثر دقة مع الجداول البنكية المدمجة)
+                const rows = dataRows.map(r => {
+                    const obj = {};
+                    headers.forEach((h, idx) => {
+                        obj[h] = r[idx] !== undefined ? r[idx] : '';
+                    });
+                    return obj;
+                });
+
                 const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
-                const normCols = detectedCols.map(c => ({ raw: c, norm: normalize(c) }));
+                const normCols = headers.map(c => ({ raw: c, norm: normalize(c) }));
 
                 const findColumnValue = (row, exactHints, tokenGroups) => {
-                    // 1. مطابقة مباشرة أو شبه مباشرة
                     for (let h of exactHints) {
                         const nh = normalize(h);
-                        const match = normCols.find(c => c.norm === nh || c.norm.includes(nh));
+                        const match = normCols.find(c => c.norm === nh);
                         if (match && String(row[match.raw] ?? '').trim() !== '') {
                             return row[match.raw];
                         }
                     }
-                    // 2. مطابقة حسب الكلمات الدلالية (تعمل حتى لو السيستم غير اسم العمود)
+                    for (let h of exactHints) {
+                        const nh = normalize(h);
+                        const match = normCols.find(c => c.norm.includes(nh));
+                        if (match && String(row[match.raw] ?? '').trim() !== '') {
+                            return row[match.raw];
+                        }
+                    }
                     for (let group of tokenGroups) {
                         const match = normCols.find(c => group.every(tok => c.norm.includes(normalize(tok))));
                         if (match && String(row[match.raw] ?? '').trim() !== '') {
@@ -717,14 +744,22 @@
                 const affectedBranches = new Set();
                 let skippedRows = 0;
 
-                rows.forEach((r, idx) => {
-                    let rawName = String(findColumnValue(
-                        r,
-                        ['Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name', 'Beneficiary Name', 'Customer Name', 'اسم المستفيد', 'اسم العميل'],
-                        [['receiver', 'name'], ['beneficiary', 'name'], ['customer', 'name'], ['client', 'name'], ['payee'], ['receiver'], ['beneficiary'], ['customer'], ['اسم'], ['مستفيد'], ['عميل']]
-                    )).trim().toUpperCase().replace(/\s+/g, ' ');
+                const nameExactHints = [
+                    'Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name',
+                    'Beneficiary Name', 'Payee Name', 'Client Name', 'Customer Name',
+                    'اسم المستفيد', 'اسم العميل'
+                ];
+                const nameTokenGroups = [
+                    ['receiver', 'name'], ['beneficiary', 'name'], ['customer', 'name'],
+                    ['client', 'name'], ['payee'], ['receiver'], ['beneficiary'],
+                    ['customer'], ['اسم'], ['مستفيد'], ['عميل']
+                ];
 
-                    if (!rawName || ['TOTAL', 'GRAND TOTAL', 'SUBTOTAL', 'الإجمالي', 'المجموع', 'N/A', 'NULL', '-'].includes(rawName)) {
+                rows.forEach((r, idx) => {
+                    let rawName = String(findColumnValue(r, nameExactHints, nameTokenGroups))
+                        .trim().toUpperCase().replace(/\s+/g, ' ');
+
+                    if (!rawName || ['TOTAL', 'GRAND TOTAL', 'SUBTOTAL', 'الإجمالي', 'المجموع', 'N/A', 'NULL', '-', 'RECEIVER NAME - IBAG', 'RECEIVER NAME - WU'].includes(rawName)) {
                         skippedRows++;
                         return;
                     }
@@ -800,10 +835,12 @@
                 });
 
                 const txnsArray = Array.from(txnsMap.values());
-                appendUploadLog(`Valid transactions: ${txnsArray.length} | Skipped empty/total rows: ${skippedRows}`);
+                appendUploadLog(`Valid transactions: ${txnsArray.length} | Skipped empty/non-customer rows: ${skippedRows}`);
 
                 if (txnsArray.length === 0) {
-                    throw new Error('لم يتم العثور على صفوف عملاء صالحة في الملف.');
+                    const sampleFirstRow = JSON.stringify(rows[0] || {});
+                    appendUploadLog(`Sample row 1: ${sampleFirstRow.slice(0, 300)}`);
+                    throw new Error('لم يتم العثور على صفوف عملاء صالحة في الملف (راجع سجل اللوج بالأسفل لمعاينة الأعمدة والصف الأول).');
                 }
 
                 statusText.textContent = `جاري حفظ ${txnsArray.length} حركة في قاعدة البيانات...`;
