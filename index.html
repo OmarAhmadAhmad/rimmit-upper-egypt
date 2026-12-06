@@ -168,7 +168,7 @@
         <div class="tabs">
             <div class="tab active" id="tab-dashboard" onclick="switchTab('dashboardTab')">لوحة المتابعة والعملاء</div>
             <div class="tab" id="tab-upload" onclick="switchTab('uploadTab')">رفع وتجميع اللوجات</div>
-            <div class="tab hidden" id="tab-settings" onclick="switchTab('settingsTab')">إدارة الفروع والأكواد والأسعار</div>
+            <div class="tab hidden" id="tab-settings" onclick="switchTab('settingsTab')">إعدادات الأسعار والفروع</div>
         </div>
 
         <div id="dashboardTab">
@@ -284,7 +284,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج مباشرة؛ يتم قراءة الفرع تلقائياً من الملف وإضافته دون أي إدخال يدوي، ومطابقة أرقام التليفونات بالعملاء، ومنع التكرار عبر <b>MTCN</b>، وإعادة حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -343,14 +343,8 @@
                     <button class="btn btn-primary" onclick="saveRates()">حفظ الأسعار</button>
                 </div>
 
-                <h3>إدارة الفروع (ريمت والبنوك والفروع الجديدة) وتغيير أكواد الدخول</h3>
-                <p style="font-size:12px;color:var(--muted);margin-top:-8px;">أضف فرعاً جديداً بكود مميز أو حدّث كود الدخول لأي فرع قائم؛ يتم تشفير الأكواد تلقائياً في قاعدة البيانات.</p>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-bottom:16px;">
-                    <input type="text" id="newBranchAcc" placeholder="كود الفرع (مثلاً BDC_BENI_SUEF)">
-                    <input type="text" id="newBranchName" placeholder="اسم الفرع (مثلاً بنك القاهرة بني سويف)">
-                    <input type="text" id="newBranchPin" placeholder="كود الدخول للمدير">
-                    <button class="btn btn-accent" onclick="addOrUpdateBranch()">حفظ / تحديث</button>
-                </div>
+                <h3>الفروع المسجلة في النظام تلقائياً من اللوجات</h3>
+                <p style="font-size:12px;color:var(--muted);margin-top:-8px;">أي فرع يظهر في ملف اللوج المرفوع يُضاف ويُحدّث تلقائياً في القائمة دون الحاجة لإدخاله يدوياً.</p>
                 <div class="table-wrapper">
                     <table style="min-width:500px;">
                         <thead>
@@ -859,7 +853,6 @@
                 statusText.textContent = `تمت قراءة ${rows.length} صف. جاري مطابقة أرقام التليفونات واستخراج الحركات...`;
                 bar.style.width = '35%';
 
-                // بناء قاموس ربط رقم التليفون بالاسم (من العملاء الحاليين + من الصفوف المكتملة في نفس الملف)
                 const phoneToNameGlobal = new Map();
                 const branchPhoneToName = new Map();
 
@@ -892,7 +885,6 @@
                     'N/A', 'NULL', '-', 'RECEIVER NAME - IBAG', 'RECEIVER NAME - WU'
                 ]);
 
-                // تمرير أولي لجمع الأسماء المرتبطة بأرقام التليفونات داخل الملف نفسه
                 rows.forEach(r => {
                     let rawName = String(findColumnValue(r, nameExactHints, nameTokenGroups))
                         .trim().toUpperCase().replace(/\s+/g, ' ');
@@ -947,7 +939,6 @@
                     )).trim();
                     const np = normalizePhone(phone);
 
-                    // إذا الاسم غير موجود في الصف، نحاول مطابقته برقم التليفون
                     if (!rawName && np.length >= 8) {
                         const matchedName = branchPhoneToName.get(`${targetBranch}_${np}`) || phoneToNameGlobal.get(np);
                         if (matchedName) {
@@ -1256,26 +1247,6 @@
                 <td><span class="pill pill-regular">مشفر ومؤمن</span></td>
             </tr>
         `).join('');
-    }
-
-    async function addOrUpdateBranch() {
-        if (!authSession.isAdmin) return;
-        const acc = document.getElementById('newBranchAcc').value.trim();
-        const name = document.getElementById('newBranchName').value.trim();
-        const newPin = document.getElementById('newBranchPin').value.trim();
-        if (!acc || !name || !newPin) return alert('يرجى إدخال كود الفرع والاسم وكود الدخول الجديد');
-        await sb.rpc('admin_upsert_branch', {
-            p_auth_pin: authSession.pin,
-            p_acc: acc,
-            p_name: name,
-            p_new_pin: newPin
-        });
-        document.getElementById('newBranchAcc').value = '';
-        document.getElementById('newBranchName').value = '';
-        document.getElementById('newBranchPin').value = '';
-        await loadAdminBranchesTable();
-        await loadLoginBranches();
-        alert('تم تحديث بيانات الفرع وتشفير كود الدخول بنجاح!');
     }
 
     function exportFilteredExcel() {
