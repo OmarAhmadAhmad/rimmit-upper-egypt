@@ -284,7 +284,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يتعرف النظام تلقائياً على الفرع، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يتعرف النظام تلقائياً على الفرع (أو يضيف أي فرع/بنك جديد يظهر في الملف)، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -343,7 +343,7 @@
                     <button class="btn btn-primary" onclick="saveRates()">حفظ الأسعار</button>
                 </div>
 
-                <h3>إدارة الفروع (ريمت والبنوك) وتغيير أكواد الدخول</h3>
+                <h3>إدارة الفروع (ريمت والبنوك والفروع الجديدة) وتغيير أكواد الدخول</h3>
                 <p style="font-size:12px;color:var(--muted);margin-top:-8px;">أضف فرعاً جديداً بكود مميز أو حدّث كود الدخول لأي فرع قائم؛ يتم تشفير الأكواد تلقائياً في قاعدة البيانات.</p>
                 <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-bottom:16px;">
                     <input type="text" id="newBranchAcc" placeholder="كود الفرع (مثلاً BDC_BENI_SUEF)">
@@ -410,16 +410,62 @@
     let failedAttempts = 0;
     let lockoutUntil = 0;
 
+    function formatBranchDisplayName(rawVal) {
+        const s = String(rawVal || '').trim().replace(/\s+/g, ' ');
+        if (!s) return 'ريمت بني سويف';
+        const upper = s.toUpperCase();
+        if (upper === 'BENI_SUEF' || upper.includes('BANI') || upper.includes('BENI') || upper.includes('SWAIF') || upper.includes('SUEF') || s.includes('بني سويف')) {
+            return 'ريمت بني سويف';
+        }
+        if (upper === 'ASYUT' || upper.includes('ASYUT') || upper.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) {
+            return 'ريمت أسيوط';
+        }
+        if (upper === 'SOHAG' || upper.includes('SOHAG') || s.includes('سوهاج')) {
+            return 'ريمت سوهاج';
+        }
+        if (upper === 'QENA' || upper.includes('QENA') || s.includes('قنا')) {
+            return 'ريمت قنا';
+        }
+        if (upper === 'LUXOR' || upper.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) {
+            return 'ريمت الأقصر';
+        }
+        if (upper === 'HURGHADA' || upper.includes('HURGHADA') || s.includes('الغردقة')) {
+            return 'ريمت الغردقة';
+        }
+        return s;
+    }
+
     function normalizeBranchCode(rawVal) {
         const s = String(rawVal || '').trim().toUpperCase();
         if (!s) return 'BENI_SUEF';
+        if (s === 'ADMIN_ALL') return 'ADMIN_ALL';
         if (s.includes('BANI') || s.includes('BENI') || s.includes('SWAIF') || s.includes('SUEF') || s.includes('بني سويف')) return 'BENI_SUEF';
         if (s.includes('ASYUT') || s.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) return 'ASYUT';
         if (s.includes('SOHAG') || s.includes('سوهاج')) return 'SOHAG';
         if (s.includes('QENA') || s.includes('قنا')) return 'QENA';
         if (s.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) return 'LUXOR';
         if (s.includes('HURGHADA') || s.includes('الغردقة')) return 'HURGHADA';
-        return s;
+
+        const cleanedCode = s
+            .replace(/[^A-Z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '');
+        return cleanedCode || 'EXT_BRANCH';
+    }
+
+    function refreshAdminBranchFilterOptions() {
+        if (!authSession.isAdmin) return;
+        const adminFilter = document.getElementById('adminBranchFilter');
+        const prevVal = adminFilter.value || 'ALL';
+        adminFilter.classList.remove('hidden');
+        adminFilter.innerHTML = '<option value="ALL">كل فروع الصعيد (مجمع)</option>';
+        branchesNamesMap.forEach((name, code) => {
+            if (code !== 'ADMIN_ALL') {
+                adminFilter.innerHTML += `<option value="${code}">${name}</option>`;
+            }
+        });
+        if ([...adminFilter.options].some(o => o.value === prevVal)) {
+            adminFilter.value = prevVal;
+        }
     }
 
     function appendUploadLog(msg) {
@@ -446,6 +492,7 @@
                     branchesNamesMap.set(b.branch_account_no, b.branch_name);
                     sel.innerHTML += `<option value="${b.branch_account_no}">${b.branch_name}</option>`;
                 });
+                refreshAdminBranchFilterOptions();
             }
         } catch (e) {}
     }
@@ -506,14 +553,7 @@
         if (info.is_admin) {
             document.getElementById('regionBadge').textContent = 'حساب الإدارة العامة';
             document.getElementById('tab-settings').classList.remove('hidden');
-            const adminFilter = document.getElementById('adminBranchFilter');
-            adminFilter.classList.remove('hidden');
-            adminFilter.innerHTML = '<option value="ALL">كل فروع الصعيد (مجمع)</option>';
-            branchesNamesMap.forEach((name, code) => {
-                if (code !== 'ADMIN_ALL') {
-                    adminFilter.innerHTML += `<option value="${code}">${name}</option>`;
-                }
-            });
+            refreshAdminBranchFilterOptions();
             document.getElementById('usdRateInput').value = exchangeRates.usd_to_egp;
             document.getElementById('eurRateInput').value = exchangeRates.eur_to_egp;
             await loadAdminBranchesTable();
@@ -542,7 +582,10 @@
             document.getElementById('tab-upload').classList.add('active');
             loadUploadLogsTable();
         }
-        if (tabId === 'settingsTab') document.getElementById('tab-settings').classList.add('active');
+        if (tabId === 'settingsTab') {
+            document.getElementById('tab-settings').classList.add('active');
+            loadAdminBranchesTable();
+        }
     }
 
     async function loadUploadLogsTable() {
@@ -839,9 +882,14 @@
 
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
                     const mappedBranch = normalizeBranchCode(rawBranchFromFile);
+                    const branchDisplayName = formatBranchDisplayName(rawBranchFromFile);
                     const targetBranch = authSession.isAdmin
-                        ? (branchesNamesMap.has(mappedBranch) && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
+                        ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
                         : authSession.acc;
+
+                    if (targetBranch !== 'ADMIN_ALL' && !branchesNamesMap.has(targetBranch)) {
+                        branchesNamesMap.set(targetBranch, branchDisplayName);
+                    }
                     affectedBranches.add(targetBranch);
 
                     let cDate = findColumnValue(
@@ -888,6 +936,7 @@
                         mtcn,
                         txn_ref_no: String(findColumnValue(r, ['Txn Ref No.', 'Txn Ref'], [['txn', 'ref']]) || ''),
                         branch_account_no: targetBranch,
+                        branch_name_hint: branchesNamesMap.get(targetBranch) || branchDisplayName,
                         terminal_id: String(findColumnValue(r, ['Terminal Id'], [['terminal']]) || ''),
                         operator_id: String(findColumnValue(r, ['Operator Id'], [['operator']]) || ''),
                         receiver_name: rawName,
@@ -921,6 +970,9 @@
                     });
                     if (error) throw error;
                 }
+
+                await loadLoginBranches();
+                if (authSession.isAdmin) await loadAdminBranchesTable();
 
                 statusText.textContent = 'جاري إعادة ترتيب التواريخ وحساب RFM والعملات على كامل أرشيف الفرع...';
                 bar.style.width = '80%';
