@@ -284,7 +284,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب). يتعرف النظام تلقائياً على الفرع (أو يضيف أي فرع/بنك جديد يظهر في الملف)، ويمنع تكرار الحوالات عبر <b>MTCN</b>، ويعيد ترتيب التواريخ وحساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -409,6 +409,15 @@
 
     let failedAttempts = 0;
     let lockoutUntil = 0;
+
+    function normalizePhone(rawPhone) {
+        let digits = String(rawPhone || '').replace(/[^0-9]/g, '');
+        if (!digits) return '';
+        if (digits.startsWith('0020')) digits = digits.slice(4);
+        else if (digits.startsWith('20') && digits.length >= 11) digits = digits.slice(2);
+        if (digits.length === 10 && digits.startsWith('1')) digits = '0' + digits;
+        return digits;
+    }
 
     function formatBranchDisplayName(rawVal) {
         const s = String(rawVal || '').trim().replace(/\s+/g, ' ');
@@ -772,7 +781,8 @@
                 const headerSignals = [
                     'MTCN', 'TXN REF', 'RECEIVER', 'BENEFICIARY', 'PAYEE', 'CLIENT', 'CUSTOMER',
                     'PAYOUT', 'AMOUNT', 'CREATION DATE', 'CURRENCY', 'SENDER', 'COUNTRY', 'BRANCH',
-                    'TERMINAL', 'OPERATOR', 'العميل', 'المستفيد', 'الاسم', 'الحوالة', 'المبلغ', 'التاريخ', 'العملة'
+                    'TERMINAL', 'OPERATOR', 'PHONE', 'MOBILE', 'TELEPHONE',
+                    'العميل', 'المستفيد', 'الاسم', 'الحوالة', 'المبلغ', 'التاريخ', 'العملة', 'التليفون', 'الهاتف'
                 ];
 
                 let headerRowIndex = -1;
@@ -781,7 +791,7 @@
                 for (let i = 0; i < Math.min(40, matrix.length); i++) {
                     const rowCells = matrix[i].map(x => String(x || '').trim().toUpperCase());
                     const nonEmpty = rowCells.filter(Boolean);
-                    if (nonEmpty.length < 3) continue;
+                    if (nonEmpty.length < 2) continue;
 
                     let score = 0;
                     nonEmpty.forEach(cell => {
@@ -846,12 +856,25 @@
                     return '';
                 };
 
-                statusText.textContent = `تمت قراءة ${rows.length} صف. جاري استخراج وتنظيف الحركات...`;
-                bar.style.width = '40%';
+                statusText.textContent = `تمت قراءة ${rows.length} صف. جاري مطابقة أرقام التليفونات واستخراج الحركات...`;
+                bar.style.width = '35%';
 
-                const txnsMap = new Map();
-                const affectedBranches = new Set();
-                let skippedRows = 0;
+                // بناء قاموس ربط رقم التليفون بالاسم (من العملاء الحاليين + من الصفوف المكتملة في نفس الملف)
+                const phoneToNameGlobal = new Map();
+                const branchPhoneToName = new Map();
+
+                allCustomers.forEach(c => {
+                    const name = (c.receiver_name || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                    if (!name || name.startsWith('PHONE_')) return;
+                    const phones = [c.primary_phone, ...(String(c.secondary_phones || '').split(','))];
+                    phones.forEach(p => {
+                        const np = normalizePhone(p);
+                        if (np.length >= 8) {
+                            phoneToNameGlobal.set(np, name);
+                            branchPhoneToName.set(`${c.branch_account_no}_${np}`, name);
+                        }
+                    });
+                });
 
                 const nameExactHints = [
                     'Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name',
@@ -864,21 +887,51 @@
                     ['customer'], ['اسم'], ['مستفيد'], ['عميل']
                 ];
 
+                const invalidNames = new Set([
+                    'TOTAL', 'GRAND TOTAL', 'SUBTOTAL', 'الإجمالي', 'المجموع',
+                    'N/A', 'NULL', '-', 'RECEIVER NAME - IBAG', 'RECEIVER NAME - WU'
+                ]);
+
+                // تمرير أولي لجمع الأسماء المرتبطة بأرقام التليفونات داخل الملف نفسه
+                rows.forEach(r => {
+                    let rawName = String(findColumnValue(r, nameExactHints, nameTokenGroups))
+                        .trim().toUpperCase().replace(/\s+/g, ' ');
+                    if (!rawName || invalidNames.has(rawName) || rawName.startsWith('PHONE_')) return;
+
+                    const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
+                    const mappedBranch = normalizeBranchCode(rawBranchFromFile);
+                    const targetBranch = authSession.isAdmin
+                        ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
+                        : authSession.acc;
+
+                    const phone = String(findColumnValue(
+                        r,
+                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
+                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
+                    )).trim();
+
+                    const np = normalizePhone(phone);
+                    if (np.length >= 8) {
+                        phoneToNameGlobal.set(np, rawName);
+                        branchPhoneToName.set(`${targetBranch}_${np}`, rawName);
+                    }
+                });
+
+                const txnsMap = new Map();
+                const affectedBranches = new Set();
+                let skippedRows = 0;
+                let matchedByPhoneCount = 0;
+
                 rows.forEach((r, idx) => {
                     let rawName = String(findColumnValue(r, nameExactHints, nameTokenGroups))
                         .trim().toUpperCase().replace(/\s+/g, ' ');
-
-                    if (!rawName || ['TOTAL', 'GRAND TOTAL', 'SUBTOTAL', 'الإجمالي', 'المجموع', 'N/A', 'NULL', '-', 'RECEIVER NAME - IBAG', 'RECEIVER NAME - WU'].includes(rawName)) {
-                        skippedRows++;
-                        return;
-                    }
+                    if (invalidNames.has(rawName)) rawName = '';
 
                     let mtcn = String(findColumnValue(
                         r,
                         ['MTCN', 'Txn Ref No.', 'PO Number', 'رقم الحوالة'],
                         [['mtcn'], ['txn', 'ref'], ['reference'], ['حوالة'], ['مرجع']]
                     )).trim();
-                    if (!mtcn) mtcn = `AUTO_${Date.now()}_${idx}`;
 
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
                     const mappedBranch = normalizeBranchCode(rawBranchFromFile);
@@ -886,6 +939,36 @@
                     const targetBranch = authSession.isAdmin
                         ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
                         : authSession.acc;
+
+                    const phone = String(findColumnValue(
+                        r,
+                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
+                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
+                    )).trim();
+                    const np = normalizePhone(phone);
+
+                    // إذا الاسم غير موجود في الصف، نحاول مطابقته برقم التليفون
+                    if (!rawName && np.length >= 8) {
+                        const matchedName = branchPhoneToName.get(`${targetBranch}_${np}`) || phoneToNameGlobal.get(np);
+                        if (matchedName) {
+                            rawName = matchedName;
+                            matchedByPhoneCount++;
+                        } else {
+                            rawName = `PHONE_${np}`;
+                            matchedByPhoneCount++;
+                        }
+                    }
+
+                    if (!rawName && !mtcn) {
+                        skippedRows++;
+                        return;
+                    }
+                    if (!rawName && mtcn) {
+                        rawName = `MTCN_${mtcn}`;
+                    }
+                    if (!mtcn) {
+                        mtcn = `AUTO_${Date.now()}_${idx}`;
+                    }
 
                     if (targetBranch !== 'ADMIN_ALL' && !branchesNamesMap.has(targetBranch)) {
                         branchesNamesMap.set(targetBranch, branchDisplayName);
@@ -926,12 +1009,6 @@
                     ) || '0').replace(/[^0-9.-]/g, '');
                     const amt = parseFloat(amtRaw) || 0;
 
-                    const phone = String(findColumnValue(
-                        r,
-                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
-                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
-                    )).trim();
-
                     txnsMap.set(mtcn, {
                         mtcn,
                         txn_ref_no: String(findColumnValue(r, ['Txn Ref No.', 'Txn Ref'], [['txn', 'ref']]) || ''),
@@ -940,7 +1017,7 @@
                         terminal_id: String(findColumnValue(r, ['Terminal Id'], [['terminal']]) || ''),
                         operator_id: String(findColumnValue(r, ['Operator Id'], [['operator']]) || ''),
                         receiver_name: rawName,
-                        receiver_phone: phone,
+                        receiver_phone: np || phone,
                         creation_date: formattedDate,
                         payout_time: String(findColumnValue(r, ['Payout Time'], [['payout', 'time'], ['time']]) || ''),
                         payout_currency: curr,
@@ -952,10 +1029,10 @@
                 });
 
                 const txnsArray = Array.from(txnsMap.values());
-                appendUploadLog(`Valid transactions: ${txnsArray.length} | Skipped rows: ${skippedRows}`);
+                appendUploadLog(`Valid transactions: ${txnsArray.length} | Matched by phone: ${matchedByPhoneCount} | Skipped rows: ${skippedRows}`);
 
                 if (txnsArray.length === 0) {
-                    throw new Error('لم يتم العثور على صفوف عملاء صالحة في الملف.');
+                    throw new Error('لم يتم العثور على صفوف حركات أو عملاء صالحة في الملف.');
                 }
 
                 statusText.textContent = `جاري حفظ ${txnsArray.length} حركة في قاعدة البيانات...`;
@@ -988,13 +1065,13 @@
                             p_file_name: file.name,
                             p_valid_count: txnsArray.length,
                             p_skipped_count: skippedRows,
-                            p_status_msg: 'تم الرفع وإعادة الحساب بنجاح'
+                            p_status_msg: `تم الرفع (مطابقة هاتف: ${matchedByPhoneCount}) وإعادة الحساب بنجاح`
                         });
                     } catch (e) {}
                 }
 
                 bar.style.width = '100%';
-                statusText.textContent = `تم التجميع والتحديث بنجاح! تمت معالجة ${txnsArray.length} حركة.`;
+                statusText.textContent = `تم التجميع والتحديث بنجاح! تمت معالجة ${txnsArray.length} حركة (مطابقة بالهاتف: ${matchedByPhoneCount}).`;
                 statusText.style.color = 'var(--success)';
                 appendUploadLog('Upload and recalculation completed successfully.');
                 await loadCustomers();
