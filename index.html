@@ -30,7 +30,7 @@
         .form-group { text-align: right; margin-bottom: 16px; }
         .form-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
         select, input[type="password"], input[type="text"], input[type="number"] {
-            width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; outline: none;
+            width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; outline: none; background: #fff;
         }
         .btn {
             display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -109,7 +109,7 @@
             display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px;
         }
         .table-wrapper { background: var(--card); border-radius: 12px; border: 1px solid var(--border); overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; min-width: 950px; }
+        table { width: 100%; border-collapse: collapse; min-width: 980px; }
         th { background: #f1f5f9; padding: 12px 14px; text-align: right; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
         td { padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
         .pill { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; display: inline-block; }
@@ -118,6 +118,7 @@
         .pill-new { background: #dbeafe; color: #1d4ed8; }
         .pill-risk { background: #ffedd5; color: #c2410c; }
         .pill-absent { background: #fee2e2; color: #b91c1c; }
+        .pill-conflict { background: #f3e8ff; color: #6b21a8; margin-top: 4px; }
         .risk-low { color: var(--success); font-weight: 700; }
         .risk-med { color: var(--warning); font-weight: 700; }
         .risk-high { color: var(--danger); font-weight: 700; }
@@ -159,7 +160,7 @@
         </div>
         <h1>بوابة عملاء فروع الصعيد</h1>
         <p>دخول مديري الفروع والإدارة المؤمن</p>
-        
+
         <div class="form-group">
             <label>اختر الفرع (حساب المدير)</label>
             <select id="branchSelect">
@@ -274,7 +275,7 @@
             </div>
 
             <div class="controls-bar">
-                <input type="text" id="searchInput" placeholder="بحث بالاسم أو رقم التليفون..." onkeyup="renderTable()">
+                <input type="text" id="searchInput" placeholder="بحث بالاسم أو رقم التليفون أو MTCN..." onkeyup="renderTable()">
                 <select id="segmentFilter" onchange="renderTable()">
                     <option value="ALL">كل التصنيفات (الكل)</option>
                     <option value="VIP">عملاء VIP</option>
@@ -328,7 +329,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويرصد تعارض الأسماء (<b>conflict_names</b>)، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -460,37 +461,88 @@
         periodSegments: null
     };
 
+    function onlyDigits(rawVal) {
+        return String(rawVal || '').replace(/[^0-9]/g, '');
+    }
+
+    function cleanMtcn(rawMtcn) {
+        let s = String(rawMtcn || '').trim();
+        if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
+        return onlyDigits(s);
+    }
+
     function normalizePhone(rawPhone) {
-        let digits = String(rawPhone || '').replace(/[^0-9]/g, '');
+        let s = String(rawPhone || '').trim();
+        if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
+        let digits = onlyDigits(s);
         if (!digits) return '';
-        if (digits.startsWith('0020')) digits = digits.slice(4);
+        if (digits.startsWith('0020') && digits.length > 4) digits = digits.slice(4);
         else if (digits.startsWith('20') && digits.length >= 11) digits = digits.slice(2);
         if (digits.length === 10 && digits.startsWith('1')) digits = '0' + digits;
         return digits;
+    }
+
+    function parseDateToIso(rawDate) {
+        const todayIso = new Date().toISOString().split('T')[0];
+        if (!rawDate) return todayIso;
+
+        if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+            const y = rawDate.getFullYear();
+            const m = String(rawDate.getMonth() + 1).padStart(2, '0');
+            const d = String(rawDate.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        if (typeof rawDate === 'number' && rawDate > 20000) {
+            const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+            const dt = new Date(excelEpoch.getTime() + rawDate * 86400000);
+            if (!isNaN(dt.getTime())) {
+                return dt.toISOString().split('T')[0];
+            }
+        }
+
+        const str = String(rawDate).trim();
+        if (!str) return todayIso;
+
+        const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (isoMatch) {
+            return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+        }
+
+        const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (dmyMatch) {
+            const p1 = parseInt(dmyMatch[1], 10);
+            const p2 = parseInt(dmyMatch[2], 10);
+            const yr = dmyMatch[3];
+            let month = p1, day = p2;
+            if (p1 > 12 && p2 <= 12) {
+                day = p1; month = p2;
+            } else if (p2 > 12 && p1 <= 12) {
+                month = p1; day = p2;
+            }
+            return `${yr}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        }
+
+        const parsed = new Date(str);
+        if (!isNaN(parsed.getTime())) {
+            const y = parsed.getFullYear();
+            const m = String(parsed.getMonth() + 1).padStart(2, '0');
+            const d = String(parsed.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        return todayIso;
     }
 
     function formatBranchDisplayName(rawVal) {
         const s = String(rawVal || '').trim().replace(/\s+/g, ' ');
         if (!s) return 'ريمت بني سويف';
         const upper = s.toUpperCase();
-        if (upper === 'BENI_SUEF' || upper.includes('BANI') || upper.includes('BENI') || upper.includes('SWAIF') || upper.includes('SUEF') || s.includes('بني سويف')) {
-            return 'ريمت بني سويف';
-        }
-        if (upper === 'ASYUT' || upper.includes('ASYUT') || upper.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) {
-            return 'ريمت أسيوط';
-        }
-        if (upper === 'SOHAG' || upper.includes('SOHAG') || s.includes('سوهاج')) {
-            return 'ريمت سوهاج';
-        }
-        if (upper === 'QENA' || upper.includes('QENA') || s.includes('قنا')) {
-            return 'ريمت قنا';
-        }
-        if (upper === 'LUXOR' || upper.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) {
-            return 'ريمت الأقصر';
-        }
-        if (upper === 'HURGHADA' || upper.includes('HURGHADA') || s.includes('الغردقة')) {
-            return 'ريمت الغردقة';
-        }
+        if (upper === 'BENI_SUEF' || upper.includes('BANI') || upper.includes('BENI') || upper.includes('SWAIF') || upper.includes('SUEF') || s.includes('بني سويف')) return 'ريمت بني سويف';
+        if (upper === 'ASYUT' || upper.includes('ASYUT') || upper.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) return 'ريمت أسيوط';
+        if (upper === 'SOHAG' || upper.includes('SOHAG') || s.includes('سوهاج')) return 'ريمت سوهاج';
+        if (upper === 'QENA' || upper.includes('QENA') || s.includes('قنا')) return 'ريمت قنا';
+        if (upper === 'LUXOR' || upper.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) return 'ريمت الأقصر';
+        if (upper === 'HURGHADA' || upper.includes('HURGHADA') || s.includes('الغردقة')) return 'ريمت الغردقة';
         return s;
     }
 
@@ -504,10 +556,7 @@
         if (s.includes('QENA') || s.includes('قنا')) return 'QENA';
         if (s.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) return 'LUXOR';
         if (s.includes('HURGHADA') || s.includes('الغردقة')) return 'HURGHADA';
-
-        const cleanedCode = s
-            .replace(/[^A-Z0-9]+/g, '_')
-            .replace(/^_+|_+$/g, '');
+        const cleanedCode = s.replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
         return cleanedCode || 'EXT_BRANCH';
     }
 
@@ -712,7 +761,6 @@
     function renderCharts() {
         if (!window.Chart) return;
 
-        // 1. تجميع الحوالات والعملاء الجدد حسب الشهر من آخر زيارة وأول زيارة
         const monthTxnsMap = new Map();
         const monthNewCustMap = new Map();
 
@@ -746,7 +794,6 @@
         const monthlyTxnValues = sortedMonths.map(m => monthTxnsMap.get(m) || 0);
         const monthlyNewValues = sortedMonths.map(m => monthNewCustMap.get(m) || 0);
 
-        // حساب مقارنة آخر شهرين
         const badgeCompare = document.getElementById('monthCompareBadge');
         if (monthlyTxnValues.length >= 2) {
             const prevM = monthlyTxnValues[monthlyTxnValues.length - 2];
@@ -839,17 +886,32 @@
     }
 
     function renderTable(onlyAbsent = false) {
-        const search = document.getElementById('searchInput').value.trim().toLowerCase();
+        const rawSearch = document.getElementById('searchInput').value.trim();
+        const searchLower = rawSearch.toLowerCase();
+        const searchDigits = onlyDigits(rawSearch);
+        const searchPhoneNorm = normalizePhone(rawSearch);
+
         const seg = document.getElementById('segmentFilter').value;
         const risk = document.getElementById('riskFilter').value;
         const sort = document.getElementById('sortFilter').value;
 
         filteredCustomers = allCustomers.filter(c => {
-            const matchSearch = !search || 
-                (c.receiver_name && c.receiver_name.toLowerCase().includes(search)) ||
-                (c.primary_phone && c.primary_phone.includes(search)) ||
-                (c.secondary_phones && c.secondary_phones.includes(search));
-            
+            const nameMatch = !searchLower ||
+                (c.receiver_name && c.receiver_name.toLowerCase().includes(searchLower)) ||
+                (c.conflict_names && c.conflict_names.toLowerCase().includes(searchLower));
+
+            const p1Norm = normalizePhone(c.primary_phone || '');
+            const p2Digits = onlyDigits(c.secondary_phones || '');
+            const mtcnDigits = cleanMtcn(c.mtcn_list || c.mtcn || '');
+
+            const phoneOrMtcnMatch = !searchDigits ||
+                (searchPhoneNorm && p1Norm.includes(searchPhoneNorm)) ||
+                p1Norm.includes(searchDigits) ||
+                p2Digits.includes(searchDigits) ||
+                (mtcnDigits && mtcnDigits.includes(searchDigits));
+
+            const matchSearch = !rawSearch || nameMatch || phoneOrMtcnMatch;
+
             let matchSeg = true;
             if (onlyAbsent) matchSeg = ['غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'].includes(c.segment);
             else if (seg !== 'ALL') matchSeg = c.segment === seg;
@@ -879,20 +941,21 @@
                               c.segment === 'جديد' ? 'pill-new' :
                               c.segment === 'في خطر' ? 'pill-risk' : 'pill-absent';
             const riskClass = c.risk_level === 'مرتفع' ? 'risk-high' : c.risk_level === 'متوسط' ? 'risk-med' : 'risk-low';
-            
+
             let currenciesHtml = [];
             if (c.total_egp > 0) currenciesHtml.push(`<b>${Number(c.total_egp).toLocaleString()}</b> EGP`);
             if (c.total_usd > 0) currenciesHtml.push(`<b style="color:#15803d;">${Number(c.total_usd).toLocaleString()}</b> USD`);
             if (c.total_eur > 0) currenciesHtml.push(`<b style="color:#1d4ed8;">${Number(c.total_eur).toLocaleString()}</b> EUR`);
 
-            const cleanWaPhone = (c.primary_phone || '').replace(/[^0-9]/g, '');
+            const cleanWaPhone = onlyDigits(c.primary_phone || '');
             const waMsg = encodeURIComponent(`أهلاً أستاذ/ة ${c.receiver_name}، نسعد دائماً بخدمتكم في شركة ريمت (ويسترن يونيون). نتمنى أن تكونوا بخير ونسعد بزيارتكم في أي وقت.`);
             const monthsAbsent = Math.floor((c.recency_days || 0) / 30);
             const absenceLabel = c.recency_days <= 30 ? `منذ ${c.recency_days} يوم` : `غائب ${c.recency_days} يوم (~${monthsAbsent} شهر)`;
+            const conflictBadge = c.conflict_names ? `<br><span class="pill pill-conflict" title="${c.conflict_names}">تعارض أسماء</span>` : '';
 
             return `
                 <tr>
-                    <td><strong>${c.receiver_name}</strong><br><small style="color:var(--muted);">${getBranchName(c.branch_account_no)}</small></td>
+                    <td><strong>${c.receiver_name}</strong>${conflictBadge}<br><small style="color:var(--muted);">${getBranchName(c.branch_account_no)}</small></td>
                     <td dir="ltr" style="text-align:right;"><strong>${c.primary_phone || '-'}</strong>${c.secondary_phones ? `<br><small style="color:var(--info);">بديل: ${c.secondary_phones}</small>` : ''}</td>
                     <td><span class="pill ${pillClass}">${c.segment}</span></td>
                     <td><strong style="font-size:15px;">${c.rfm_score}</strong> <small style="color:var(--muted);">/ 5</small></td>
@@ -902,7 +965,7 @@
                     <td><span class="${riskClass}">${c.risk_level}</span><br><small style="color:var(--muted);">${c.unique_senders_count} راسل | ${c.unique_countries_count} دولة</small></td>
                     <td>
                         <div class="action-btns">
-                            <a href="tel:${c.primary_phone}" class="icon-btn btn-call" title="اتصال"><i data-lucide="phone" style="width:15px;"></i></a>
+                            <a href="tel:${cleanWaPhone}" class="icon-btn btn-call" title="اتصال"><i data-lucide="phone" style="width:15px;"></i></a>
                             <a href="https://wa.me/${cleanWaPhone}?text=${waMsg}" target="_blank" class="icon-btn btn-wa" title="واتساب"><i data-lucide="message-circle" style="width:15px;"></i></a>
                             <button class="icon-btn btn-view" onclick="openCustomerModal('${c.customer_id}')" title="التفاصيل"><i data-lucide="eye" style="width:15px;"></i></button>
                         </div>
@@ -942,7 +1005,7 @@
                 const data = new Uint8Array(e.target.result);
                 const workbook = XLSX.read(data, { type: 'array', cellDates: true });
                 const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                
+
                 const matrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
                 if (!matrix.length) throw new Error('الملف فارغ تماماً!');
 
@@ -997,7 +1060,7 @@
                     return obj;
                 });
 
-                const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+                const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
                 const normCols = headers.map(c => ({ raw: c, norm: normalize(c) }));
 
                 const findColumnValue = (row, exactHints, tokenGroups) => {
@@ -1029,6 +1092,7 @@
 
                 const phoneToNameGlobal = new Map();
                 const branchPhoneToName = new Map();
+                const phoneToAllNames = new Map();
 
                 allCustomers.forEach(c => {
                     const name = (c.receiver_name || '').trim().toUpperCase().replace(/\s+/g, ' ');
@@ -1039,6 +1103,8 @@
                         if (np.length >= 8) {
                             phoneToNameGlobal.set(np, name);
                             branchPhoneToName.set(`${c.branch_account_no}_${np}`, name);
+                            if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
+                            phoneToAllNames.get(np).add(name);
                         }
                     });
                 });
@@ -1080,6 +1146,8 @@
                     if (np.length >= 8) {
                         phoneToNameGlobal.set(np, rawName);
                         branchPhoneToName.set(`${targetBranch}_${np}`, rawName);
+                        if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
+                        phoneToAllNames.get(np).add(rawName);
                     }
                 });
 
@@ -1093,11 +1161,11 @@
                         .trim().toUpperCase().replace(/\s+/g, ' ');
                     if (invalidNames.has(rawName)) rawName = '';
 
-                    let mtcn = String(findColumnValue(
+                    let mtcn = cleanMtcn(findColumnValue(
                         r,
                         ['MTCN', 'Txn Ref No.', 'PO Number', 'رقم الحوالة'],
                         [['mtcn'], ['txn', 'ref'], ['reference'], ['حوالة'], ['مرجع']]
-                    )).trim();
+                    ));
 
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
                     const mappedBranch = normalizeBranchCode(rawBranchFromFile);
@@ -1140,23 +1208,12 @@
                     }
                     affectedBranches.add(targetBranch);
 
-                    let cDate = findColumnValue(
+                    const cDate = findColumnValue(
                         r,
                         ['Creation Date', 'Payout Date', 'Transaction Date', 'Date', 'تاريخ'],
                         [['creation', 'date'], ['payout', 'date'], ['txn', 'date'], ['date'], ['تاريخ']]
                     );
-                    let formattedDate = null;
-                    if (cDate instanceof Date && !isNaN(cDate)) {
-                        formattedDate = cDate.toISOString().split('T')[0];
-                    } else if (typeof cDate === 'number' && cDate > 20000) {
-                        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
-                        const d = new Date(excelEpoch.getTime() + cDate * 86400000);
-                        if (!isNaN(d)) formattedDate = d.toISOString().split('T')[0];
-                    } else if (typeof cDate === 'string' && cDate.trim()) {
-                        const parsed = new Date(cDate);
-                        if (!isNaN(parsed)) formattedDate = parsed.toISOString().split('T')[0];
-                    }
-                    if (!formattedDate) formattedDate = new Date().toISOString().split('T')[0];
+                    const formattedDate = parseDateToIso(cDate);
 
                     let curr = String(findColumnValue(
                         r,
@@ -1174,6 +1231,9 @@
                     ) || '0').replace(/[^0-9.-]/g, '');
                     const amt = parseFloat(amtRaw) || 0;
 
+                    const nameSet = phoneToAllNames.get(np);
+                    const conflictNamesStr = nameSet && nameSet.size > 1 ? Array.from(nameSet).join(' | ') : '';
+
                     txnsMap.set(mtcn, {
                         mtcn,
                         txn_ref_no: String(findColumnValue(r, ['Txn Ref No.', 'Txn Ref'], [['txn', 'ref']]) || ''),
@@ -1189,7 +1249,8 @@
                         actual_payout_amount: amt,
                         sender_full_name: String(findColumnValue(r, ['Sender Full Name', 'Sender Name', 'Sender', 'الراسل'], [['sender', 'name'], ['sender'], ['راسل']]) || '').trim().toUpperCase(),
                         sending_country: String(findColumnValue(r, ['Sending Country', 'Country', 'الدولة'], [['sending', 'country'], ['country'], ['دولة']]) || '').trim().toUpperCase(),
-                        trx_type: String(findColumnValue(r, ['TRX Type', 'Type'], [['trx', 'type'], ['type']]) || '').trim()
+                        trx_type: String(findColumnValue(r, ['TRX Type', 'Type'], [['trx', 'type'], ['type']]) || '').trim(),
+                        conflict_names: conflictNamesStr
                     });
                 });
 
@@ -1246,6 +1307,8 @@
                 statusText.textContent = 'تنبيه: ' + err.message;
                 statusText.style.color = 'var(--danger)';
                 appendUploadLog(`ERROR: ${err.message}`);
+            } finally {
+                event.target.value = '';
             }
         };
         reader.readAsArrayBuffer(file);
@@ -1260,25 +1323,48 @@
         if (error || !txns || !txns.length) return;
 
         const custMap = new Map();
+        const phoneNamesMap = new Map();
         const today = new Date();
 
         txns.forEach(t => {
             const cleanName = (t.receiver_name || '').replace(/\s+/g, ' ').trim();
             if (!cleanName) return;
+            const pNorm = normalizePhone(t.receiver_phone);
+            if (pNorm && !cleanName.startsWith('PHONE_') && !cleanName.startsWith('MTCN_')) {
+                if (!phoneNamesMap.has(pNorm)) phoneNamesMap.set(pNorm, new Set());
+                phoneNamesMap.get(pNorm).add(cleanName);
+            }
+        });
+
+        txns.forEach(t => {
+            const cleanName = (t.receiver_name || '').replace(/\s+/g, ' ').trim();
+            if (!cleanName) return;
             const custId = `${branchAcc}_${cleanName}`;
+            const isoDate = parseDateToIso(t.creation_date);
 
             if (!custMap.has(custId)) {
                 custMap.set(custId, {
                     customer_id: custId, receiver_name: cleanName, phones: new Set(), branch_account_no: branchAcc,
-                    first_txn_date: t.creation_date, last_txn_date: t.creation_date, frequency_count: 0,
-                    total_egp: 0, total_usd: 0, total_eur: 0, senders: new Set(), countries: new Set()
+                    first_txn_date: isoDate, last_txn_date: isoDate, frequency_count: 0,
+                    total_egp: 0, total_usd: 0, total_eur: 0, senders: new Set(), countries: new Set(),
+                    mtcns: new Set(), conflictNamesSet: new Set()
                 });
             }
 
             const c = custMap.get(custId);
-            if (t.receiver_phone) c.phones.add(t.receiver_phone);
-            if (t.creation_date < c.first_txn_date) c.first_txn_date = t.creation_date;
-            if (t.creation_date > c.last_txn_date) c.last_txn_date = t.creation_date;
+            if (t.receiver_phone) {
+                c.phones.add(t.receiver_phone);
+                const pNorm = normalizePhone(t.receiver_phone);
+                const pSet = phoneNamesMap.get(pNorm);
+                if (pSet && pSet.size > 1) {
+                    pSet.forEach(nm => c.conflictNamesSet.add(nm));
+                }
+            }
+            const mClean = cleanMtcn(t.mtcn);
+            if (mClean) c.mtcns.add(mClean);
+
+            if (isoDate < c.first_txn_date) c.first_txn_date = isoDate;
+            if (isoDate > c.last_txn_date) c.last_txn_date = isoDate;
             c.frequency_count += 1;
 
             if (t.payout_currency === 'USD') c.total_usd += Number(t.actual_payout_amount || 0);
@@ -1290,13 +1376,22 @@
         });
 
         const customersArr = Array.from(custMap.values()).map(c => {
-            const lastDate = new Date(c.last_txn_date);
-            const firstDate = new Date(c.first_txn_date);
+            const lastDate = new Date(c.last_txn_date + 'T00:00:00');
+            const firstDate = new Date(c.first_txn_date + 'T00:00:00');
             const recencyDays = Math.max(0, Math.floor((today - lastDate) / (1000 * 60 * 60 * 24)));
             const firstDays = Math.max(0, Math.floor((today - firstDate) / (1000 * 60 * 60 * 24)));
             const normalizedEgp = c.total_egp + (c.total_usd * exchangeRates.usd_to_egp) + (c.total_eur * exchangeRates.eur_to_egp);
             const phonesArr = Array.from(c.phones);
-            return { ...c, recencyDays, firstDays, normalizedEgp, primary_phone: phonesArr[0] || '', secondary_phones: phonesArr.slice(1).join(' , ') };
+            return {
+                ...c,
+                recencyDays,
+                firstDays,
+                normalizedEgp,
+                primary_phone: phonesArr[0] || '',
+                secondary_phones: phonesArr.slice(1).join(' , '),
+                mtcn_list: Array.from(c.mtcns).join(' | '),
+                conflict_names: c.conflictNamesSet.size > 1 ? Array.from(c.conflictNamesSet).join(' | ') : ''
+            };
         });
 
         const sortedByMoney = [...customersArr].sort((a, b) => a.normalizedEgp - b.normalizedEgp);
@@ -1348,7 +1443,8 @@
                 frequency_count: c.frequency_count, total_egp: c.total_egp, total_usd: c.total_usd, total_eur: c.total_eur,
                 normalized_egp: c.normalizedEgp, r_score: rScore, f_score: fScore, m_score: mScore, rfm_score: rfmScore,
                 segment: segment, unique_senders_count: uSenders, senders_list: Array.from(c.senders).join(' | '),
-                unique_countries_count: uCountries, countries_list: Array.from(c.countries).join(' | '), risk_level: riskLevel
+                unique_countries_count: uCountries, countries_list: Array.from(c.countries).join(' | '), risk_level: riskLevel,
+                mtcn_list: c.mtcn_list, conflict_names: c.conflict_names
             };
         });
 
@@ -1378,6 +1474,8 @@
             <div class="detail-box"><small>أول زيارة / آخر زيارة</small><strong>${c.first_txn_date} ⬅️ ${c.last_txn_date}</strong></div>
             <div class="detail-box"><small>مدة الغياب وعدد الحوالات</small><strong>غائب ${c.recency_days} يوم | ${c.frequency_count} حوالة</strong></div>
             <div class="detail-box"><small>إجمالي المسحوب بالعملات</small><strong>${c.total_egp} EGP | ${c.total_usd} USD | ${c.total_eur} EUR</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>تعارض الأسماء (conflict_names)</small><strong>${c.conflict_names || 'لا يوجد'}</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>أرقام التحويل (MTCN)</small><strong>${c.mtcn_list || '-'}</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>الراسلون (${c.unique_senders_count})</small><strong>${c.senders_list || '-'}</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>الدول المرسلة (${c.unique_countries_count}) - مستوى المخاطر: ${c.risk_level}</small><strong>${c.countries_list || '-'}</strong></div>
         `;
@@ -1390,13 +1488,17 @@
         if (!selectedCustomerId) return;
         const status = document.getElementById('mContactStatus').value;
         const notes = document.getElementById('mContactNotes').value;
-        await sb.rpc('update_customer_followup', {
+        const { error } = await sb.rpc('update_customer_followup', {
             p_auth_acc: authSession.acc,
             p_auth_pin: authSession.pin,
             p_customer_id: selectedCustomerId,
             p_status: status,
             p_notes: notes
         });
+        if (error) {
+            alert('تعذر حفظ حالة المتابعة: ' + error.message);
+            return;
+        }
         closeModal();
         loadCustomers();
     }
@@ -1405,7 +1507,11 @@
         if (!authSession.isAdmin) return;
         const usd = parseFloat(document.getElementById('usdRateInput').value) || 50;
         const eur = parseFloat(document.getElementById('eurRateInput').value) || 54;
-        await sb.rpc('admin_save_rates', { p_auth_pin: authSession.pin, p_usd: usd, p_eur: eur });
+        const { error } = await sb.rpc('admin_save_rates', { p_auth_pin: authSession.pin, p_usd: usd, p_eur: eur });
+        if (error) {
+            alert('تعذر حفظ أسعار الصرف: ' + error.message);
+            return;
+        }
         exchangeRates = { usd_to_egp: usd, eur_to_egp: eur };
         alert('تم حفظ أسعار الصرف بنجاح!');
     }
@@ -1429,12 +1535,16 @@
         const name = document.getElementById('newBranchName').value.trim();
         const newPin = document.getElementById('newBranchPin').value.trim();
         if (!acc || !name || !newPin) return alert('يرجى إدخال كود الفرع والاسم وكود الدخول الجديد');
-        await sb.rpc('admin_upsert_branch', {
+        const { error } = await sb.rpc('admin_upsert_branch', {
             p_auth_pin: authSession.pin,
             p_acc: acc,
             p_name: name,
             p_new_pin: newPin
         });
+        if (error) {
+            alert('تعذر تحديث بيانات الفرع: ' + error.message);
+            return;
+        }
         document.getElementById('newBranchAcc').value = '';
         document.getElementById('newBranchName').value = '';
         document.getElementById('newBranchPin').value = '';
@@ -1446,12 +1556,25 @@
     function exportFilteredExcel() {
         if (!filteredCustomers.length) return alert('لا توجد بيانات لتصديرها');
         const exportData = filteredCustomers.map(c => ({
-            'اسم العميل': c.receiver_name, 'التليفون الأساسي': c.primary_phone, 'التليفون البديل': c.secondary_phones,
-            'الفرع': getBranchName(c.branch_account_no), 'التصنيف': c.segment, 'السكور': c.rfm_score,
-            'آخر زيارة': c.last_txn_date, 'أيام الغياب': c.recency_days, 'عدد الحوالات': c.frequency_count,
-            'إجمالي EGP': c.total_egp, 'إجمالي USD': c.total_usd, 'إجمالي EUR': c.total_eur,
-            'عدد الراسلين': c.unique_senders_count, 'عدد الدول': c.unique_countries_count,
-            'مستوى المخاطر': c.risk_level, 'حالة التواصل': c.contact_status, 'ملاحظات': c.contact_notes
+            'اسم العميل': c.receiver_name,
+            'تعارض الأسماء': c.conflict_names || '',
+            'التليفون الأساسي': c.primary_phone,
+            'التليفون البديل': c.secondary_phones,
+            'أرقام التحويل MTCN': c.mtcn_list || '',
+            'الفرع': getBranchName(c.branch_account_no),
+            'التصنيف': c.segment,
+            'السكور': c.rfm_score,
+            'آخر زيارة': c.last_txn_date,
+            'أيام الغياب': c.recency_days,
+            'عدد الحوالات': c.frequency_count,
+            'إجمالي EGP': c.total_egp,
+            'إجمالي USD': c.total_usd,
+            'إجمالي EUR': c.total_eur,
+            'عدد الراسلين': c.unique_senders_count,
+            'عدد الدول': c.unique_countries_count,
+            'مستوى المخاطر': c.risk_level,
+            'حالة التواصل': c.contact_status,
+            'ملاحظات': c.contact_notes
         }));
         const ws = XLSX.utils.json_to_sheet(exportData);
         const wb = XLSX.utils.book_new();
