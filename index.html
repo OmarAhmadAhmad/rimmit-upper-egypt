@@ -1273,11 +1273,18 @@
                     else if (curr.includes('EUR') || curr.includes('EURO') || curr.includes('€')) curr = 'EUR';
                     else curr = 'EGP';
 
-                    const amtRaw = normalizeArabicDigits(findColumnValue(
+                    const actualAmtVal = findColumnValue(
                         r,
-                        ['Actual Payout Amount', 'Expected Payout Amount', 'Payout Amount', 'Amount', 'المبلغ'],
-                        [['actual', 'payout'], ['payout', 'amount'], ['amount'], ['مبلغ']]
-                    ) || '0').replace(/[^0-9.-]/g, '');
+                        ['Actual Payout Amount'],
+                        [['actual', 'payout']]
+                    );
+                    const expectedAmtVal = findColumnValue(
+                        r,
+                        ['Expected Payout Amount', 'Payout Amount', 'Amount', 'المبلغ'],
+                        [['expected', 'payout'], ['payout', 'amount'], ['amount'], ['مبلغ']]
+                    );
+                    const chosenAmt = String(actualAmtVal ?? '').trim() !== '' ? actualAmtVal : expectedAmtVal;
+                    const amtRaw = normalizeArabicDigits(chosenAmt || '0').replace(/[^0-9.-]/g, '');
                     const amt = parseFloat(amtRaw) || 0;
 
                     const nameSet = phoneToAllNames.get(np);
