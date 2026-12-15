@@ -558,7 +558,7 @@
 
     function formatBranchDisplayName(rawVal) {
         const s = String(rawVal || '').trim().replace(/\s+/g, ' ');
-        if (!s) return 'ريمت بني سويف';
+        if (!s) return authSession.branchName || authSession.acc || '';
         const upper = s.toUpperCase();
         if (upper === 'BENI_SUEF' || upper.includes('BANI') || upper.includes('BENI') || upper.includes('SWAIF') || upper.includes('SUEF') || s.includes('بني سويف')) return 'ريمت بني سويف';
         if (upper === 'ASYUT' || upper.includes('ASYUT') || upper.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) return 'ريمت أسيوط';
@@ -571,7 +571,7 @@
 
     function normalizeBranchCode(rawVal) {
         const s = String(rawVal || '').trim().toUpperCase();
-        if (!s) return 'BENI_SUEF';
+        if (!s) return '';
         if (s === 'ADMIN_ALL') return 'ADMIN_ALL';
         if (s.includes('BANI') || s.includes('BENI') || s.includes('SWAIF') || s.includes('SUEF') || s.includes('بني سويف')) return 'BENI_SUEF';
         if (s.includes('ASYUT') || s.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) return 'ASYUT';
@@ -1186,10 +1186,11 @@
                     if (!rawName || invalidNames.has(rawName) || rawName.startsWith('PHONE_')) return;
 
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
-                    const mappedBranch = normalizeBranchCode(rawBranchFromFile);
-                    const targetBranch = authSession.isAdmin
-                        ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
-                        : authSession.acc;
+                    const hasExplicitBranch = String(rawBranchFromFile ?? '').trim() !== '';
+                    const mappedBranch = hasExplicitBranch ? normalizeBranchCode(rawBranchFromFile) : '';
+                    const targetBranch = (!authSession.isAdmin || !hasExplicitBranch || mappedBranch === 'ADMIN_ALL')
+                        ? authSession.acc
+                        : mappedBranch;
 
                     const phone = String(findColumnValue(r, phoneExactHints, phoneTokenGroups)).trim();
                     const np = normalizePhone(phone);
@@ -1218,11 +1219,14 @@
                     ));
 
                     const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
-                    const mappedBranch = normalizeBranchCode(rawBranchFromFile);
-                    const branchDisplayName = formatBranchDisplayName(rawBranchFromFile);
-                    const targetBranch = authSession.isAdmin
-                        ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
-                        : authSession.acc;
+                    const hasExplicitBranch = String(rawBranchFromFile ?? '').trim() !== '';
+                    const mappedBranch = hasExplicitBranch ? normalizeBranchCode(rawBranchFromFile) : '';
+                    const branchDisplayName = hasExplicitBranch
+                        ? formatBranchDisplayName(rawBranchFromFile)
+                        : (authSession.branchName || authSession.acc);
+                    const targetBranch = (!authSession.isAdmin || !hasExplicitBranch || mappedBranch === 'ADMIN_ALL')
+                        ? authSession.acc
+                        : mappedBranch;
 
                     const phone = String(findColumnValue(r, phoneExactHints, phoneTokenGroups)).trim();
                     const np = normalizePhone(phone);
