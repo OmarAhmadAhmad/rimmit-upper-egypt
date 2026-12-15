@@ -119,6 +119,7 @@
         .pill-risk { background: #ffedd5; color: #c2410c; }
         .pill-absent { background: #fee2e2; color: #b91c1c; }
         .pill-conflict { background: #f3e8ff; color: #6b21a8; margin-top: 4px; }
+        .pill-incomplete { background: #f1f5f9; color: #475569; margin-top: 4px; border: 1px solid #cbd5e1; }
         .risk-low { color: var(--success); font-weight: 700; }
         .risk-med { color: var(--warning); font-weight: 700; }
         .risk-high { color: var(--danger); font-weight: 700; }
@@ -275,7 +276,7 @@
             </div>
 
             <div class="controls-bar">
-                <input type="text" id="searchInput" placeholder="بحث بالاسم أو رقم التليفون أو MTCN..." onkeyup="renderTable()">
+                <input type="text" id="searchInput" placeholder="بحث بالاسم أو رقم التليفون (حتى لو ناقص) أو MTCN..." onkeyup="renderTable()">
                 <select id="segmentFilter" onchange="renderTable()">
                     <option value="ALL">كل التصنيفات (الكل)</option>
                     <option value="VIP">عملاء VIP</option>
@@ -329,7 +330,7 @@
             <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
                 <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
                 <p style="color:var(--muted);font-size:14px;line-height:1.6;">
-                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويرصد تعارض الأسماء (<b>conflict_names</b>)، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود أو البيانات ناقصة ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويرصد تعارض الأسماء (<b>conflict_names</b>)، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
                 </p>
 
                 <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
@@ -461,25 +462,47 @@
         periodSegments: null
     };
 
+    function normalizeArabicDigits(str) {
+        return String(str || '')
+            .replace(/[٠-٩]/g, d => String.fromCharCode(d.charCodeAt(0) - 1632 + 48))
+            .replace(/[۰-۹]/g, d => String.fromCharCode(d.charCodeAt(0) - 1776 + 48));
+    }
+
     function onlyDigits(rawVal) {
-        return String(rawVal || '').replace(/[^0-9]/g, '');
+        return normalizeArabicDigits(rawVal).replace(/[^0-9]/g, '');
     }
 
     function cleanMtcn(rawMtcn) {
-        let s = String(rawMtcn || '').trim();
+        let s = normalizeArabicDigits(rawMtcn).trim();
         if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
-        return onlyDigits(s);
+        return s.replace(/[^0-9A-Za-z_-]/g, '');
     }
 
     function normalizePhone(rawPhone) {
-        let s = String(rawPhone || '').trim();
+        let s = normalizeArabicDigits(rawPhone).trim();
         if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
-        let digits = onlyDigits(s);
+        let digits = s.replace(/[^0-9]/g, '');
         if (!digits) return '';
         if (digits.startsWith('0020') && digits.length > 4) digits = digits.slice(4);
         else if (digits.startsWith('20') && digits.length >= 11) digits = digits.slice(2);
         if (digits.length === 10 && digits.startsWith('1')) digits = '0' + digits;
         return digits;
+    }
+
+    function getPhoneSearchVariants(rawInput) {
+        const digits = onlyDigits(rawInput);
+        if (!digits) return [];
+        const variants = new Set([digits]);
+        const norm = normalizePhone(rawInput);
+        if (norm) variants.add(norm);
+        if (digits.startsWith('0') && digits.length > 1) {
+            variants.add(digits.slice(1));
+        }
+        if (digits.startsWith('20') && digits.length > 2) {
+            variants.add(digits.slice(2));
+            variants.add('0' + digits.slice(2));
+        }
+        return Array.from(variants).filter(Boolean);
     }
 
     function parseDateToIso(rawDate) {
@@ -501,7 +524,7 @@
             }
         }
 
-        const str = String(rawDate).trim();
+        const str = normalizeArabicDigits(rawDate).trim();
         if (!str) return todayIso;
 
         const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -885,32 +908,44 @@
         renderTable(seg === 'ABSENT_ALL');
     }
 
+    function matchesSearchQuery(c, rawSearch, searchLower, phoneVariants) {
+        if (!rawSearch) return true;
+
+        const nameText = String(c.receiver_name || '').toLowerCase();
+        const conflictText = String(c.conflict_names || '').toLowerCase();
+        const notesText = String(c.contact_notes || '').toLowerCase();
+        if (nameText.includes(searchLower) || conflictText.includes(searchLower) || notesText.includes(searchLower)) {
+            return true;
+        }
+
+        if (phoneVariants.length > 0) {
+            const p1Digits = onlyDigits(c.primary_phone || '');
+            const p1Norm = normalizePhone(c.primary_phone || '');
+            const p2Digits = onlyDigits(c.secondary_phones || '');
+            const allPhonesPool = `${p1Digits}|${p1Norm}|${p2Digits}`;
+
+            const phoneHit = phoneVariants.some(v => allPhonesPool.includes(v));
+            if (phoneHit) return true;
+
+            const mtcnClean = cleanMtcn(c.mtcn_list || c.mtcn || c.customer_id || '');
+            const mtcnHit = phoneVariants.some(v => mtcnClean.includes(v));
+            if (mtcnHit) return true;
+        }
+
+        return false;
+    }
+
     function renderTable(onlyAbsent = false) {
         const rawSearch = document.getElementById('searchInput').value.trim();
         const searchLower = rawSearch.toLowerCase();
-        const searchDigits = onlyDigits(rawSearch);
-        const searchPhoneNorm = normalizePhone(rawSearch);
+        const phoneVariants = getPhoneSearchVariants(rawSearch);
 
         const seg = document.getElementById('segmentFilter').value;
         const risk = document.getElementById('riskFilter').value;
         const sort = document.getElementById('sortFilter').value;
 
         filteredCustomers = allCustomers.filter(c => {
-            const nameMatch = !searchLower ||
-                (c.receiver_name && c.receiver_name.toLowerCase().includes(searchLower)) ||
-                (c.conflict_names && c.conflict_names.toLowerCase().includes(searchLower));
-
-            const p1Norm = normalizePhone(c.primary_phone || '');
-            const p2Digits = onlyDigits(c.secondary_phones || '');
-            const mtcnDigits = cleanMtcn(c.mtcn_list || c.mtcn || '');
-
-            const phoneOrMtcnMatch = !searchDigits ||
-                (searchPhoneNorm && p1Norm.includes(searchPhoneNorm)) ||
-                p1Norm.includes(searchDigits) ||
-                p2Digits.includes(searchDigits) ||
-                (mtcnDigits && mtcnDigits.includes(searchDigits));
-
-            const matchSearch = !rawSearch || nameMatch || phoneOrMtcnMatch;
+            const matchSearch = matchesSearchQuery(c, rawSearch, searchLower, phoneVariants);
 
             let matchSeg = true;
             if (onlyAbsent) matchSeg = ['غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'].includes(c.segment);
@@ -930,7 +965,7 @@
 
         const tbody = document.getElementById('customersTableBody');
         if (filteredCustomers.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--muted);">لا توجد بيانات حالياً. يمكنك رفع لوجات الفرع من تبويب "رفع وتجميع اللوجات".</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--muted);">لا توجد نتائج مطابقة للبحث أو الفلاتر الحالية.</td></tr>';
             return;
         }
 
@@ -953,20 +988,29 @@
             const absenceLabel = c.recency_days <= 30 ? `منذ ${c.recency_days} يوم` : `غائب ${c.recency_days} يوم (~${monthsAbsent} شهر)`;
             const conflictBadge = c.conflict_names ? `<br><span class="pill pill-conflict" title="${c.conflict_names}">تعارض أسماء</span>` : '';
 
+            const isIncomplete = !c.primary_phone || String(c.receiver_name || '').startsWith('PHONE_') || String(c.receiver_name || '').startsWith('MTCN_') || Number(c.frequency_count || 0) === 0;
+            const incompleteBadge = isIncomplete ? `<br><span class="pill pill-incomplete">بيانات ناقصة</span>` : '';
+
+            const displayName = String(c.receiver_name || '').startsWith('PHONE_')
+                ? `عميل برقم (${String(c.receiver_name).replace(/^PHONE_/, '')})`
+                : String(c.receiver_name || '').startsWith('MTCN_')
+                    ? `حوالة (${String(c.receiver_name).replace(/^MTCN_/, '')})`
+                    : (c.receiver_name || 'عميل غير مسمى');
+
             return `
                 <tr>
-                    <td><strong>${c.receiver_name}</strong>${conflictBadge}<br><small style="color:var(--muted);">${getBranchName(c.branch_account_no)}</small></td>
-                    <td dir="ltr" style="text-align:right;"><strong>${c.primary_phone || '-'}</strong>${c.secondary_phones ? `<br><small style="color:var(--info);">بديل: ${c.secondary_phones}</small>` : ''}</td>
-                    <td><span class="pill ${pillClass}">${c.segment}</span></td>
-                    <td><strong style="font-size:15px;">${c.rfm_score}</strong> <small style="color:var(--muted);">/ 5</small></td>
+                    <td><strong>${displayName}</strong>${conflictBadge}${incompleteBadge}<br><small style="color:var(--muted);">${getBranchName(c.branch_account_no)}</small></td>
+                    <td dir="ltr" style="text-align:right;"><strong>${c.primary_phone || 'غير مسجل'}</strong>${c.secondary_phones ? `<br><small style="color:var(--info);">بديل: ${c.secondary_phones}</small>` : ''}</td>
+                    <td><span class="pill ${pillClass}">${c.segment || 'غير مصنف'}</span></td>
+                    <td><strong style="font-size:15px;">${c.rfm_score ?? 1}</strong> <small style="color:var(--muted);">/ 5</small></td>
                     <td><span>${c.last_txn_date || '-'}</span><br><small style="color:${c.recency_days > 60 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">${absenceLabel}</small></td>
-                    <td><strong>${c.frequency_count}</strong> حوالة</td>
+                    <td><strong>${c.frequency_count || 0}</strong> حوالة</td>
                     <td>${currenciesHtml.join('<br>') || '0'}</td>
-                    <td><span class="${riskClass}">${c.risk_level}</span><br><small style="color:var(--muted);">${c.unique_senders_count} راسل | ${c.unique_countries_count} دولة</small></td>
+                    <td><span class="${riskClass}">${c.risk_level || 'طبيعي'}</span><br><small style="color:var(--muted);">${c.unique_senders_count || 0} راسل | ${c.unique_countries_count || 0} دولة</small></td>
                     <td>
                         <div class="action-btns">
-                            <a href="tel:${cleanWaPhone}" class="icon-btn btn-call" title="اتصال"><i data-lucide="phone" style="width:15px;"></i></a>
-                            <a href="https://wa.me/${cleanWaPhone}?text=${waMsg}" target="_blank" class="icon-btn btn-wa" title="واتساب"><i data-lucide="message-circle" style="width:15px;"></i></a>
+                            ${cleanWaPhone ? `<a href="tel:${cleanWaPhone}" class="icon-btn btn-call" title="اتصال"><i data-lucide="phone" style="width:15px;"></i></a>` : ''}
+                            ${cleanWaPhone ? `<a href="https://wa.me/${cleanWaPhone}?text=${waMsg}" target="_blank" class="icon-btn btn-wa" title="واتساب"><i data-lucide="message-circle" style="width:15px;"></i></a>` : ''}
                             <button class="icon-btn btn-view" onclick="openCustomerModal('${c.customer_id}')" title="التفاصيل"><i data-lucide="eye" style="width:15px;"></i></button>
                         </div>
                         <small style="font-size:10px;color:var(--muted);display:block;margin-top:3px;">${c.contact_status || ''}</small>
@@ -1022,7 +1066,7 @@
                 for (let i = 0; i < Math.min(40, matrix.length); i++) {
                     const rowCells = matrix[i].map(x => String(x || '').trim().toUpperCase());
                     const nonEmpty = rowCells.filter(Boolean);
-                    if (nonEmpty.length < 2) continue;
+                    if (nonEmpty.length < 1) continue;
 
                     let score = 0;
                     nonEmpty.forEach(cell => {
@@ -1034,23 +1078,25 @@
                     }
                 }
 
+                let headers = [];
+                let dataRows = [];
                 if (headerRowIndex === -1) {
-                    throw new Error('لم يتم العثور على صف عناوين واضح في أول 40 صفاً.');
+                    const maxCols = Math.max(...matrix.map(r => r.length));
+                    headers = Array.from({ length: maxCols }, (_, idx) => `COL_${idx}`);
+                    dataRows = matrix.filter(r => Array.isArray(r) && r.some(cell => String(cell ?? '').trim() !== ''));
+                    appendUploadLog('No explicit header row found; using positional columns.');
+                } else {
+                    headers = matrix[headerRowIndex].map((cell, colIdx) => {
+                        const cleaned = String(cell || '').trim();
+                        return cleaned ? cleaned : `COL_${colIdx}`;
+                    });
+                    appendUploadLog(`Header row detected at row ${headerRowIndex + 1}.`);
+                    dataRows = matrix.slice(headerRowIndex + 1).filter(r =>
+                        Array.isArray(r) && r.some(cell => String(cell ?? '').trim() !== '')
+                    );
                 }
 
-                const rawHeaderRow = matrix[headerRowIndex];
-                const headers = rawHeaderRow.map((cell, colIdx) => {
-                    const cleaned = String(cell || '').trim();
-                    return cleaned ? cleaned : `COL_${colIdx}`;
-                });
-
-                appendUploadLog(`Header row detected at row ${headerRowIndex + 1}.`);
-
-                const dataRows = matrix.slice(headerRowIndex + 1).filter(r =>
-                    Array.isArray(r) && r.some(cell => String(cell ?? '').trim() !== '')
-                );
-
-                if (!dataRows.length) throw new Error('لا توجد صفوف بيانات أسفل صف العناوين.');
+                if (!dataRows.length) throw new Error('لا توجد صفوف بيانات في الملف.');
 
                 const rows = dataRows.map(r => {
                     const obj = {};
@@ -1096,15 +1142,16 @@
 
                 allCustomers.forEach(c => {
                     const name = (c.receiver_name || '').trim().toUpperCase().replace(/\s+/g, ' ');
-                    if (!name || name.startsWith('PHONE_')) return;
                     const phones = [c.primary_phone, ...(String(c.secondary_phones || '').split(','))];
                     phones.forEach(p => {
                         const np = normalizePhone(p);
-                        if (np.length >= 8) {
-                            phoneToNameGlobal.set(np, name);
-                            branchPhoneToName.set(`${c.branch_account_no}_${np}`, name);
-                            if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
-                            phoneToAllNames.get(np).add(name);
+                        if (np.length >= 3) {
+                            if (name && !name.startsWith('PHONE_') && !name.startsWith('MTCN_')) {
+                                phoneToNameGlobal.set(np, name);
+                                branchPhoneToName.set(`${c.branch_account_no}_${np}`, name);
+                                if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
+                                phoneToAllNames.get(np).add(name);
+                            }
                         }
                     });
                 });
@@ -1118,6 +1165,14 @@
                     ['receiver', 'name'], ['beneficiary', 'name'], ['customer', 'name'],
                     ['client', 'name'], ['payee'], ['receiver'], ['beneficiary'],
                     ['customer'], ['اسم'], ['مستفيد'], ['عميل']
+                ];
+                const phoneExactHints = [
+                    'Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile',
+                    'Telephone', 'Contact', 'التليفون', 'الهاتف', 'الموبايل', 'رقم الهاتف'
+                ];
+                const phoneTokenGroups = [
+                    ['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'],
+                    ['telephone'], ['mobile'], ['phone'], ['tel'], ['تليفون'], ['هاتف'], ['موبايل'], ['رقم']
                 ];
 
                 const invalidNames = new Set([
@@ -1136,14 +1191,9 @@
                         ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
                         : authSession.acc;
 
-                    const phone = String(findColumnValue(
-                        r,
-                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
-                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
-                    )).trim();
-
+                    const phone = String(findColumnValue(r, phoneExactHints, phoneTokenGroups)).trim();
                     const np = normalizePhone(phone);
-                    if (np.length >= 8) {
+                    if (np.length >= 3) {
                         phoneToNameGlobal.set(np, rawName);
                         branchPhoneToName.set(`${targetBranch}_${np}`, rawName);
                         if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
@@ -1174,14 +1224,10 @@
                         ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
                         : authSession.acc;
 
-                    const phone = String(findColumnValue(
-                        r,
-                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
-                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
-                    )).trim();
+                    const phone = String(findColumnValue(r, phoneExactHints, phoneTokenGroups)).trim();
                     const np = normalizePhone(phone);
 
-                    if (!rawName && np.length >= 8) {
+                    if (!rawName && np.length >= 3) {
                         const matchedName = branchPhoneToName.get(`${targetBranch}_${np}`) || phoneToNameGlobal.get(np);
                         if (matchedName) {
                             rawName = matchedName;
@@ -1192,15 +1238,18 @@
                         }
                     }
 
-                    if (!rawName && !mtcn) {
+                    if (!rawName && !mtcn && !np) {
                         skippedRows++;
                         return;
                     }
                     if (!rawName && mtcn) {
                         rawName = `MTCN_${mtcn}`;
                     }
+                    if (!rawName && np) {
+                        rawName = `PHONE_${np}`;
+                    }
                     if (!mtcn) {
-                        mtcn = `AUTO_${Date.now()}_${idx}`;
+                        mtcn = np ? `PH_${np}_${idx}` : `AUTO_${Date.now()}_${idx}`;
                     }
 
                     if (targetBranch !== 'ADMIN_ALL' && !branchesNamesMap.has(targetBranch)) {
@@ -1224,7 +1273,7 @@
                     else if (curr.includes('EUR') || curr.includes('EURO') || curr.includes('€')) curr = 'EUR';
                     else curr = 'EGP';
 
-                    const amtRaw = String(findColumnValue(
+                    const amtRaw = normalizeArabicDigits(findColumnValue(
                         r,
                         ['Actual Payout Amount', 'Expected Payout Amount', 'Payout Amount', 'Amount', 'المبلغ'],
                         [['actual', 'payout'], ['payout', 'amount'], ['amount'], ['مبلغ']]
@@ -1242,7 +1291,7 @@
                         terminal_id: String(findColumnValue(r, ['Terminal Id'], [['terminal']]) || ''),
                         operator_id: String(findColumnValue(r, ['Operator Id'], [['operator']]) || ''),
                         receiver_name: rawName,
-                        receiver_phone: np || phone,
+                        receiver_phone: np || onlyDigits(phone) || phone,
                         creation_date: formattedDate,
                         payout_time: String(findColumnValue(r, ['Payout Time'], [['payout', 'time'], ['time']]) || ''),
                         payout_currency: curr,
@@ -1463,21 +1512,21 @@
         const c = allCustomers.find(x => x.customer_id === custId);
         if (!c) return;
         selectedCustomerId = custId;
-        document.getElementById('mName').textContent = c.receiver_name;
+        document.getElementById('mName').textContent = c.receiver_name || 'عميل غير مسمى';
         document.getElementById('mContactStatus').value = c.contact_status || 'لم يتم التواصل';
         document.getElementById('mContactNotes').value = c.contact_notes || '';
 
         document.getElementById('mDetailsGrid').innerHTML = `
-            <div class="detail-box"><small>التصنيف والسكور</small><strong>${c.segment} (${c.rfm_score} / 5)</strong></div>
+            <div class="detail-box"><small>التصنيف والسكور</small><strong>${c.segment || '-'} (${c.rfm_score ?? 1} / 5)</strong></div>
             <div class="detail-box"><small>الفرع</small><strong>${getBranchName(c.branch_account_no)}</strong></div>
-            <div class="detail-box"><small>التليفون الأساسي والبديل</small><strong>${c.primary_phone || '-'} ${c.secondary_phones ? `(${c.secondary_phones})` : ''}</strong></div>
-            <div class="detail-box"><small>أول زيارة / آخر زيارة</small><strong>${c.first_txn_date} ⬅️ ${c.last_txn_date}</strong></div>
-            <div class="detail-box"><small>مدة الغياب وعدد الحوالات</small><strong>غائب ${c.recency_days} يوم | ${c.frequency_count} حوالة</strong></div>
-            <div class="detail-box"><small>إجمالي المسحوب بالعملات</small><strong>${c.total_egp} EGP | ${c.total_usd} USD | ${c.total_eur} EUR</strong></div>
+            <div class="detail-box"><small>التليفون الأساسي والبديل</small><strong>${c.primary_phone || 'غير مسجل'} ${c.secondary_phones ? `(${c.secondary_phones})` : ''}</strong></div>
+            <div class="detail-box"><small>أول زيارة / آخر زيارة</small><strong>${c.first_txn_date || '-'} ⬅️ ${c.last_txn_date || '-'}</strong></div>
+            <div class="detail-box"><small>مدة الغياب وعدد الحوالات</small><strong>غائب ${c.recency_days || 0} يوم | ${c.frequency_count || 0} حوالة</strong></div>
+            <div class="detail-box"><small>إجمالي المسحوب بالعملات</small><strong>${c.total_egp || 0} EGP | ${c.total_usd || 0} USD | ${c.total_eur || 0} EUR</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>تعارض الأسماء (conflict_names)</small><strong>${c.conflict_names || 'لا يوجد'}</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>أرقام التحويل (MTCN)</small><strong>${c.mtcn_list || '-'}</strong></div>
-            <div class="detail-box" style="grid-column:1/-1;"><small>الراسلون (${c.unique_senders_count})</small><strong>${c.senders_list || '-'}</strong></div>
-            <div class="detail-box" style="grid-column:1/-1;"><small>الدول المرسلة (${c.unique_countries_count}) - مستوى المخاطر: ${c.risk_level}</small><strong>${c.countries_list || '-'}</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>الراسلون (${c.unique_senders_count || 0})</small><strong>${c.senders_list || '-'}</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>الدول المرسلة (${c.unique_countries_count || 0}) - مستوى المخاطر: ${c.risk_level || 'طبيعي'}</small><strong>${c.countries_list || '-'}</strong></div>
         `;
         document.getElementById('customerModal').style.display = 'flex';
     }
