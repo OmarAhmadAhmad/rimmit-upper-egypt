@@ -55,7 +55,7 @@
             font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--muted);
         }
         .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 14px; }
         .kpi-card {
             background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border);
             box-shadow: 0 1px 3px rgba(0,0,0,0.04); cursor: pointer;
@@ -63,6 +63,26 @@
         .kpi-title { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
         .kpi-value { font-size: 24px; font-weight: 800; color: var(--primary); }
         .kpi-sub { font-size: 11px; margin-top: 4px; font-weight: 600; }
+
+        .insights-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .insight-box {
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-right: 4px solid var(--primary);
+            border-radius: 10px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .insight-box small { font-size: 11px; color: var(--muted); font-weight: 700; }
+        .insight-box strong { font-size: 17px; color: var(--primary); font-weight: 800; }
+        .insight-box span { font-size: 11px; color: var(--muted); }
 
         .charts-grid {
             display: grid;
@@ -210,6 +230,7 @@
         </div>
 
         <div id="dashboardTab">
+            <!-- بطاقات التصنيف الرئيسية -->
             <div class="kpi-grid">
                 <div class="kpi-card" onclick="quickFilter('ALL')">
                     <div class="kpi-title">إجمالي قاعدة العملاء</div>
@@ -227,9 +248,9 @@
                     <div class="kpi-sub" style="color:var(--success);">نشطون شهرياً</div>
                 </div>
                 <div class="kpi-card" onclick="quickFilter('جديد')">
-                    <div class="kpi-title">عملاء جدد</div>
+                    <div class="kpi-title">عملاء جدد (حوالة خلال 30 يوم)</div>
                     <div class="kpi-value" style="color:var(--info);" id="kpiNew">0</div>
-                    <div class="kpi-sub" style="color:var(--info);">أول زيارة مؤخراً</div>
+                    <div class="kpi-sub" style="color:var(--info);">أول حوالة خلال 30 يوماً</div>
                 </div>
                 <div class="kpi-card" onclick="quickFilter('في خطر')">
                     <div class="kpi-title">منتظمون غابوا (في خطر)</div>
@@ -243,20 +264,45 @@
                 </div>
             </div>
 
+            <!-- شريط المؤشرات التحليلية الدقيقة -->
+            <div class="insights-strip">
+                <div class="insight-box" style="border-right-color:#3b82f6;">
+                    <small>معدل تحول الجدد لحوالة ثانية (Retention)</small>
+                    <strong id="insRetentionRate">0%</strong>
+                    <span id="insRetentionSub">0 عميل استمر من أصل 0</span>
+                </div>
+                <div class="insight-box" style="border-right-color:#10b981;">
+                    <small>متوسط قيمة العميل / متوسط الحوالة (بالجنيه)</small>
+                    <strong id="insAvgCustomerVal">0 EGP</strong>
+                    <span id="insAvgTxnVal">متوسط الحوالة: 0 EGP</span>
+                </div>
+                <div class="insight-box" style="border-right-color:#f59e0b;">
+                    <small>نسبة إنجاز المتابعة (في خطر + منقطعون)</small>
+                    <strong id="insFollowupRate">0%</strong>
+                    <span id="insFollowupSub">تم التواصل مع 0 من 0 مستهدف</span>
+                </div>
+                <div class="insight-box" style="border-right-color:#ef4444;">
+                    <small>نسبة التركز والمخاطر (مراجعة KYC)</small>
+                    <strong id="insRiskPct">0%</strong>
+                    <span id="insRiskSub">0 مرتفع | 0 متوسط</span>
+                </div>
+            </div>
+
+            <!-- الرسوم البيانية الإحصائية الصحيحة -->
             <div class="charts-grid">
                 <div class="chart-card">
                     <div class="chart-header">
-                        <h3 class="chart-title">حركة التحويلات حسب الشهور ومقارنة بالشهر السابق</h3>
+                        <h3 class="chart-title">العملاء النشطون حسب آخر زيارة (شهرياً)</h3>
                         <span class="chart-badge" id="monthCompareBadge">-</span>
                     </div>
                     <div class="chart-canvas-wrap">
-                        <canvas id="txnsMonthlyChart"></canvas>
+                        <canvas id="activeMonthlyChart"></canvas>
                     </div>
                 </div>
 
                 <div class="chart-card">
                     <div class="chart-header">
-                        <h3 class="chart-title">العملاء الجدد حسب الشهور</h3>
+                        <h3 class="chart-title">العملاء الجدد المكتسبون حسب الشهور</h3>
                         <span class="chart-badge" id="newCustomersBadge">0 جديد</span>
                     </div>
                     <div class="chart-canvas-wrap">
@@ -266,11 +312,11 @@
 
                 <div class="chart-card">
                     <div class="chart-header">
-                        <h3 class="chart-title">حركة التحويلات وتصنيف العملاء خلال الفترة</h3>
-                        <span class="chart-badge" id="periodTxnsBadge">0 حوالة</span>
+                        <h3 class="chart-title">أعلى الدول المرسلة للحوالات (توزيع العملاء)</h3>
+                        <span class="chart-badge" id="topCountriesBadge">-</span>
                     </div>
                     <div class="chart-canvas-wrap">
-                        <canvas id="periodSegmentsChart"></canvas>
+                        <canvas id="topCountriesChart"></canvas>
                     </div>
                 </div>
             </div>
@@ -281,7 +327,7 @@
                     <option value="ALL">كل التصنيفات (الكل)</option>
                     <option value="VIP">عملاء VIP</option>
                     <option value="منتظم">عملاء منتظمون</option>
-                    <option value="جديد">عملاء جدد</option>
+                    <option value="جديد">عملاء جدد (حوالة خلال 30 يوم)</option>
                     <option value="في خطر">في خطر (منتظم غاب مؤقتاً)</option>
                     <option value="غياب 3 شهور">غياب 3 شهور (91 - 180 يوم)</option>
                     <option value="غياب 6 شهور">غياب 6 شهور (181 - 365 يوم)</option>
@@ -459,9 +505,9 @@
     let lockoutUntil = 0;
 
     let chartsInstances = {
-        monthlyTxns: null,
+        activeMonthly: null,
         newCustomers: null,
-        periodSegments: null
+        topCountries: null
     };
 
     function onlyDigits(rawVal) {
@@ -518,11 +564,8 @@
             const p2 = parseInt(dmyMatch[2], 10);
             const yr = dmyMatch[3];
             let month = p1, day = p2;
-            if (p1 > 12 && p2 <= 12) {
-                day = p1; month = p2;
-            } else if (p2 > 12 && p1 <= 12) {
-                month = p1; day = p2;
-            }
+            if (p1 > 12 && p2 <= 12) { day = p1; month = p2; }
+            else if (p2 > 12 && p1 <= 12) { month = p1; day = p2; }
             return `${yr}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         }
 
@@ -773,6 +816,7 @@
             allCustomers = Array.from(uniqueMap.values());
 
             updateKPIs();
+            updateInsightsStrip();
             renderCharts();
             renderTable();
         } catch (error) {
@@ -814,6 +858,7 @@
                 });
                 allCustomers = Array.from(map.values());
                 updateKPIs();
+                updateInsightsStrip();
                 renderTable();
             } else if (!silent) {
                 renderTable();
@@ -832,74 +877,103 @@
         document.getElementById('kpiAbsent').textContent = allCustomers.filter(c => ['غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'].includes(c.segment)).length.toLocaleString();
     }
 
+    function updateInsightsStrip() {
+        const total = allCustomers.length;
+        if (!total) return;
+
+        // 1. معدل تحول العملاء من حوالة أولى إلى تكرار (>= 2 حوالة)
+        const repeatCount = allCustomers.filter(c => Number(c.frequency_count || 0) >= 2).length;
+        const convRate = Math.round((repeatCount / total) * 100);
+        document.getElementById('insRetentionRate').textContent = `${convRate}%`;
+        document.getElementById('insRetentionSub').textContent = `${repeatCount.toLocaleString()} عميل كرر الزيارة من ${total.toLocaleString()}`;
+
+        // 2. متوسط قيمة العميل ومتوسط قيمة الحوالة بالجنيه الموحد
+        const sumNormEgp = allCustomers.reduce((acc, c) => acc + Number(c.normalized_egp || 0), 0);
+        const sumTxns = allCustomers.reduce((acc, c) => acc + Number(c.frequency_count || 0), 0);
+        const avgCustVal = Math.round(sumNormEgp / total);
+        const avgTxnVal = sumTxns > 0 ? Math.round(sumNormEgp / sumTxns) : 0;
+        document.getElementById('insAvgCustomerVal').textContent = `${avgCustVal.toLocaleString()} EGP`;
+        document.getElementById('insAvgTxnVal').textContent = `متوسط الحوالة: ${avgTxnVal.toLocaleString()} EGP`;
+
+        // 3. نسبة إنجاز المتابعة للعملاء المستهدفين (في خطر + منقطعون)
+        const targetFollowup = allCustomers.filter(c => ['في خطر', 'غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'].includes(c.segment));
+        const contactedCount = targetFollowup.filter(c => c.contact_status && c.contact_status !== 'لم يتم التواصل').length;
+        const followupPct = targetFollowup.length > 0 ? Math.round((contactedCount / targetFollowup.length) * 100) : 0;
+        document.getElementById('insFollowupRate').textContent = `${followupPct}%`;
+        document.getElementById('insFollowupSub').textContent = `تم التواصل مع ${contactedCount.toLocaleString()} من ${targetFollowup.length.toLocaleString()} مستهدف`;
+
+        // 4. نسبة التركز والمخاطر (KYC)
+        const highRisk = allCustomers.filter(c => c.risk_level === 'مرتفع').length;
+        const medRisk = allCustomers.filter(c => c.risk_level === 'متوسط').length;
+        const riskPct = Math.round(((highRisk + medRisk) / total) * 100);
+        document.getElementById('insRiskPct').textContent = `${riskPct}%`;
+        document.getElementById('insRiskSub').textContent = `${highRisk.toLocaleString()} مرتفع | ${medRisk.toLocaleString()} متوسط`;
+    }
+
     function renderCharts() {
         if (!window.Chart) return;
 
-        const monthTxnsMap = new Map();
+        // 1. عدد العملاء النشطين (الزوار الفريدين) حسب آخر زيارة شهرياً
+        const monthActiveCustMap = new Map();
         const monthNewCustMap = new Map();
-
-        let totalPeriodTxns = 0;
-        let minDateStr = null;
-        let maxDateStr = null;
+        const countryCountsMap = new Map();
 
         allCustomers.forEach(c => {
-            totalPeriodTxns += Number(c.frequency_count || 0);
-
+            if (c.last_txn_date) {
+                const lastYm = String(c.last_txn_date).slice(0, 7);
+                if (lastYm.length === 7) {
+                    monthActiveCustMap.set(lastYm, (monthActiveCustMap.get(lastYm) || 0) + 1);
+                }
+            }
             if (c.first_txn_date) {
-                if (!minDateStr || c.first_txn_date < minDateStr) minDateStr = c.first_txn_date;
                 const firstYm = String(c.first_txn_date).slice(0, 7);
                 if (firstYm.length === 7) {
                     monthNewCustMap.set(firstYm, (monthNewCustMap.get(firstYm) || 0) + 1);
                 }
             }
-
-            if (c.last_txn_date) {
-                if (!maxDateStr || c.last_txn_date > maxDateStr) maxDateStr = c.last_txn_date;
-                const lastYm = String(c.last_txn_date).slice(0, 7);
-                if (lastYm.length === 7) {
-                    monthTxnsMap.set(lastYm, (monthTxnsMap.get(lastYm) || 0) + Number(c.frequency_count || 0));
-                }
+            if (c.countries_list) {
+                String(c.countries_list).split('|').forEach(rawC => {
+                    const country = rawC.trim();
+                    if (country) {
+                        countryCountsMap.set(country, (countryCountsMap.get(country) || 0) + 1);
+                    }
+                });
             }
         });
 
-        const allMonthsSet = new Set([...monthTxnsMap.keys(), ...monthNewCustMap.keys()]);
+        const allMonthsSet = new Set([...monthActiveCustMap.keys(), ...monthNewCustMap.keys()]);
         const sortedMonths = Array.from(allMonthsSet).sort().slice(-6);
 
-        const monthlyTxnValues = sortedMonths.map(m => monthTxnsMap.get(m) || 0);
+        const activeCustValues = sortedMonths.map(m => monthActiveCustMap.get(m) || 0);
         const monthlyNewValues = sortedMonths.map(m => monthNewCustMap.get(m) || 0);
 
         const badgeCompare = document.getElementById('monthCompareBadge');
-        if (monthlyTxnValues.length >= 2) {
-            const prevM = monthlyTxnValues[monthlyTxnValues.length - 2];
-            const currM = monthlyTxnValues[monthlyTxnValues.length - 1];
+        if (activeCustValues.length >= 2) {
+            const prevM = activeCustValues[activeCustValues.length - 2];
+            const currM = activeCustValues[activeCustValues.length - 1];
             if (prevM > 0) {
                 const diffPct = Math.round(((currM - prevM) / prevM) * 100);
-                badgeCompare.textContent = diffPct >= 0 ? `▲ +${diffPct}% عن الشهر السابق` : `▼ ${diffPct}% عن الشهر السابق`;
+                badgeCompare.textContent = diffPct >= 0 ? `▲ +${diffPct}% عميل نشط` : `▼ ${diffPct}% عميل نشط`;
                 badgeCompare.style.background = diffPct >= 0 ? '#dcfce7' : '#fee2e2';
                 badgeCompare.style.color = diffPct >= 0 ? '#15803d' : '#b91c1c';
             } else {
-                badgeCompare.textContent = `آخر شهر: ${currM}`;
+                badgeCompare.textContent = `آخر شهر: ${currM} عميل`;
             }
         } else {
-            badgeCompare.textContent = `${monthlyTxnValues.length} شهر`;
+            badgeCompare.textContent = `${activeCustValues.length} شهر`;
         }
 
         const totalNewCount = allCustomers.filter(c => c.segment === 'جديد').length;
-        document.getElementById('newCustomersBadge').textContent = `${totalNewCount} عميل جديد`;
+        document.getElementById('newCustomersBadge').textContent = `${totalNewCount} عميل جديد (30 يوم)`;
 
-        const periodBadge = document.getElementById('periodTxnsBadge');
-        periodBadge.textContent = minDateStr && maxDateStr
-            ? `${totalPeriodTxns.toLocaleString()} حوالة (${minDateStr} ⬅️ ${maxDateStr})`
-            : `${totalPeriodTxns.toLocaleString()} حوالة`;
-
-        if (chartsInstances.monthlyTxns) chartsInstances.monthlyTxns.destroy();
-        chartsInstances.monthlyTxns = new Chart(document.getElementById('txnsMonthlyChart'), {
+        if (chartsInstances.activeMonthly) chartsInstances.activeMonthly.destroy();
+        chartsInstances.activeMonthly = new Chart(document.getElementById('activeMonthlyChart'), {
             type: 'bar',
             data: {
                 labels: sortedMonths.length ? sortedMonths : ['لا توجد بيانات'],
                 datasets: [{
-                    label: 'عدد الحوالات',
-                    data: monthlyTxnValues.length ? monthlyTxnValues : [0],
+                    label: 'عملاء نشطون',
+                    data: activeCustValues.length ? activeCustValues : [0],
                     backgroundColor: '#0f172a',
                     borderRadius: 8
                 }]
@@ -917,7 +991,7 @@
             data: {
                 labels: sortedMonths.length ? sortedMonths : ['لا توجد بيانات'],
                 datasets: [{
-                    label: 'العملاء الجدد',
+                    label: 'عملاء جدد',
                     data: monthlyNewValues.length ? monthlyNewValues : [0],
                     borderColor: '#3b82f6',
                     backgroundColor: 'rgba(59, 130, 246, 0.15)',
@@ -933,17 +1007,23 @@
             }
         });
 
-        const segLabels = ['VIP', 'منتظم', 'جديد', 'في خطر', 'غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'];
-        const segCounts = segLabels.map(s => allCustomers.filter(c => c.segment === s).length);
+        // أعلى 6 دول مرسلة للحوالات
+        const sortedCountries = Array.from(countryCountsMap.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6);
 
-        if (chartsInstances.periodSegments) chartsInstances.periodSegments.destroy();
-        chartsInstances.periodSegments = new Chart(document.getElementById('periodSegmentsChart'), {
+        document.getElementById('topCountriesBadge').textContent = sortedCountries.length
+            ? `الأولى: ${sortedCountries[0][0]}`
+            : '-';
+
+        if (chartsInstances.topCountries) chartsInstances.topCountries.destroy();
+        chartsInstances.topCountries = new Chart(document.getElementById('topCountriesChart'), {
             type: 'doughnut',
             data: {
-                labels: segLabels,
+                labels: sortedCountries.length ? sortedCountries.map(x => x[0]) : ['لا توجد بيانات'],
                 datasets: [{
-                    data: segCounts,
-                    backgroundColor: ['#eab308', '#10b981', '#3b82f6', '#f97316', '#f59e0b', '#ef4444', '#7f1d1d']
+                    data: sortedCountries.length ? sortedCountries.map(x => x[1]) : [1],
+                    backgroundColor: ['#0f172a', '#eab308', '#10b981', '#3b82f6', '#f97316', '#8b5cf6']
                 }]
             },
             options: {
@@ -1151,22 +1231,16 @@
                     for (let h of exactHints) {
                         const nh = normalize(h);
                         const match = normCols.find(c => c.norm === nh);
-                        if (match && String(row[match.raw] ?? '').trim() !== '') {
-                            return row[match.raw];
-                        }
+                        if (match && String(row[match.raw] ?? '').trim() !== '') return row[match.raw];
                     }
                     for (let h of exactHints) {
                         const nh = normalize(h);
                         const match = normCols.find(c => c.norm.includes(nh));
-                        if (match && String(row[match.raw] ?? '').trim() !== '') {
-                            return row[match.raw];
-                        }
+                        if (match && String(row[match.raw] ?? '').trim() !== '') return row[match.raw];
                     }
                     for (let group of tokenGroups) {
                         const match = normCols.find(c => group.every(tok => c.norm.includes(normalize(tok))));
-                        if (match && String(row[match.raw] ?? '').trim() !== '') {
-                            return row[match.raw];
-                        }
+                        if (match && String(row[match.raw] ?? '').trim() !== '') return row[match.raw];
                     }
                     return '';
                 };
@@ -1276,16 +1350,9 @@
                         }
                     }
 
-                    if (!rawName && !mtcn) {
-                        skippedRows++;
-                        return;
-                    }
-                    if (!rawName && mtcn) {
-                        rawName = `MTCN_${mtcn}`;
-                    }
-                    if (!mtcn) {
-                        mtcn = `AUTO_${Date.now()}_${idx}`;
-                    }
+                    if (!rawName && !mtcn) { skippedRows++; return; }
+                    if (!rawName && mtcn) rawName = `MTCN_${mtcn}`;
+                    if (!mtcn) mtcn = `AUTO_${Date.now()}_${idx}`;
 
                     if (targetBranch !== 'ADMIN_ALL' && !branchesNamesMap.has(targetBranch)) {
                         branchesNamesMap.set(targetBranch, branchDisplayName);
@@ -1341,9 +1408,7 @@
                 const txnsArray = Array.from(txnsMap.values());
                 appendUploadLog(`Valid transactions: ${txnsArray.length} | Matched by phone: ${matchedByPhoneCount} | Skipped rows: ${skippedRows}`);
 
-                if (txnsArray.length === 0) {
-                    throw new Error('لم يتم العثور على صفوف حركات أو عملاء صالحة في الملف.');
-                }
+                if (txnsArray.length === 0) throw new Error('لم يتم العثور على صفوف حركات أو عملاء صالحة في الملف.');
 
                 statusText.textContent = `جاري حفظ ${txnsArray.length} حركة في قاعدة البيانات...`;
                 bar.style.width = '60%';
@@ -1408,11 +1473,15 @@
 
         const custMap = new Map();
         const phoneNamesMap = new Map();
-        const today = new Date();
+        let maxBranchDate = new Date();
 
         txns.forEach(t => {
             const cleanName = (t.receiver_name || '').replace(/\s+/g, ' ').trim();
             if (!cleanName) return;
+            const isoDate = parseDateToIso(t.creation_date);
+            const dt = new Date(isoDate + 'T00:00:00');
+            if (!isNaN(dt.getTime()) && dt > maxBranchDate) maxBranchDate = dt;
+
             const pNorm = normalizePhone(t.receiver_phone);
             if (pNorm && !cleanName.startsWith('PHONE_') && !cleanName.startsWith('MTCN_')) {
                 if (!phoneNamesMap.has(pNorm)) phoneNamesMap.set(pNorm, new Set());
@@ -1440,9 +1509,7 @@
                 c.phones.add(t.receiver_phone);
                 const pNorm = normalizePhone(t.receiver_phone);
                 const pSet = phoneNamesMap.get(pNorm);
-                if (pSet && pSet.size > 1) {
-                    pSet.forEach(nm => c.conflictNamesSet.add(nm));
-                }
+                if (pSet && pSet.size > 1) pSet.forEach(nm => c.conflictNamesSet.add(nm));
             }
             const mClean = cleanMtcn(t.mtcn);
             if (mClean) c.mtcns.add(mClean);
@@ -1462,8 +1529,8 @@
         const customersArr = Array.from(custMap.values()).map(c => {
             const lastDate = new Date(c.last_txn_date + 'T00:00:00');
             const firstDate = new Date(c.first_txn_date + 'T00:00:00');
-            const recencyDays = Math.max(0, Math.floor((today - lastDate) / (1000 * 60 * 60 * 24)));
-            const firstDays = Math.max(0, Math.floor((today - firstDate) / (1000 * 60 * 60 * 24)));
+            const recencyDays = Math.max(0, Math.floor((maxBranchDate - lastDate) / (1000 * 60 * 60 * 24)));
+            const firstDays = Math.max(0, Math.floor((maxBranchDate - firstDate) / (1000 * 60 * 60 * 24)));
             const normalizedEgp = c.total_egp + (c.total_usd * exchangeRates.usd_to_egp) + (c.total_eur * exchangeRates.eur_to_egp);
             const phonesArr = Array.from(c.phones);
             return {
@@ -1504,12 +1571,13 @@
 
             const rfmScore = Number(((rScore * 0.40) + (fScore * 0.35) + (mScore * 0.25)).toFixed(2));
 
+            // العميل الجديد: استلم حوالة واحدة (frequency_count === 1) خلال آخر 30 يوماً
             let segment = 'منتظم';
             if (c.recencyDays > 365) segment = 'منقطع +سنة';
             else if (c.recencyDays > 180) segment = 'غياب 6 شهور';
             else if (c.recencyDays > 90) segment = 'غياب 3 شهور';
+            else if (c.firstDays <= 30 && c.frequency_count === 1) segment = 'جديد';
             else if (c.recencyDays >= 45 && (fScore >= 3 || mScore >= 4)) segment = 'في خطر';
-            else if (c.firstDays <= 30 && c.frequency_count <= 2) segment = 'جديد';
             else if (rfmScore >= 4.0 && c.frequency_count >= 5 && c.recencyDays < 45) segment = 'VIP';
             else if (rfmScore >= 3.0) segment = 'منتظم';
             else segment = 'في خطر';
@@ -1551,13 +1619,22 @@
         document.getElementById('mContactStatus').value = c.contact_status || 'لم يتم التواصل';
         document.getElementById('mContactNotes').value = c.contact_notes || '';
 
+        const freq = Number(c.frequency_count || 1);
+        const avgTxnEgp = Math.round(Number(c.normalized_egp || 0) / freq);
+        let avgGapText = 'حوالة واحدة فقط';
+        if (freq > 1 && c.first_txn_date && c.last_txn_date) {
+            const spanDays = Math.max(1, Math.floor((new Date(c.last_txn_date) - new Date(c.first_txn_date)) / (1000 * 60 * 60 * 24)));
+            avgGapText = `كل ${Math.round(spanDays / (freq - 1))} يوم تقريباً`;
+        }
+
         document.getElementById('mDetailsGrid').innerHTML = `
             <div class="detail-box"><small>التصنيف والسكور</small><strong>${c.segment} (${c.rfm_score} / 5)</strong></div>
             <div class="detail-box"><small>الفرع</small><strong>${getBranchName(c.branch_account_no)}</strong></div>
             <div class="detail-box"><small>التليفون الأساسي والبديل</small><strong>${c.primary_phone || '-'} ${c.secondary_phones ? `(${c.secondary_phones})` : ''}</strong></div>
             <div class="detail-box"><small>أول زيارة / آخر زيارة</small><strong>${c.first_txn_date} ⬅️ ${c.last_txn_date}</strong></div>
-            <div class="detail-box"><small>مدة الغياب وعدد الحوالات</small><strong>غائب ${c.recency_days} يوم | ${c.frequency_count} حوالة</strong></div>
-            <div class="detail-box"><small>إجمالي المسحوب بالعملات</small><strong>${c.total_egp} EGP | ${c.total_usd} USD | ${c.total_eur} EUR</strong></div>
+            <div class="detail-box"><small>مدة الغياب ومعدل التكرار</small><strong>غائب ${c.recency_days} يوم | ${avgGapText}</strong></div>
+            <div class="detail-box"><small>متوسط الحوالة الواحدة (موحد)</small><strong>${avgTxnEgp.toLocaleString()} EGP (${freq} حوالة)</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>إجمالي المسحوب بالعملات</small><strong>${c.total_egp} EGP | ${c.total_usd} USD | ${c.total_eur} EUR</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>تعارض الأسماء (conflict_names)</small><strong>${c.conflict_names || 'لا يوجد'}</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>أرقام التحويل (MTCN)</small><strong>${c.mtcn_list || '-'}</strong></div>
             <div class="detail-box" style="grid-column:1/-1;"><small>الراسلون (${c.unique_senders_count})</small><strong>${c.senders_list || '-'}</strong></div>
@@ -1656,6 +1733,7 @@
             'إجمالي EGP': c.total_egp,
             'إجمالي USD': c.total_usd,
             'إجمالي EUR': c.total_eur,
+            'متوسط الحوالة EGP': Math.round(Number(c.normalized_egp || 0) / Math.max(1, Number(c.frequency_count || 1))),
             'عدد الراسلين': c.unique_senders_count,
             'عدد الدول': c.unique_countries_count,
             'مستوى المخاطر': c.risk_level,
