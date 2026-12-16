@@ -1,560 +1,1669 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>لوحة متابعة العملاء والحوالات — Rimmit</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <style>
-    :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --primary: #0f4c81;
-      --primary-dark: #093256;
-      --accent: #d97706;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --vip: #fef3c7;
-      --vip-text: #92400e;
-      --ok: #dcfce7;
-      --ok-text: #166534;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    header {
-      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-      color: #fff;
-      padding: 16px 24px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-    header h1 { margin: 0; font-size: 1.25rem; }
-    .container { max-width: 1400px; margin: 20px auto; padding: 0 16px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 18px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-    }
-    .grid-login {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      align-items: end;
-    }
-    .kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .kpi {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-    }
-    .kpi .label { font-size: 0.85rem; color: var(--muted); }
-    .kpi .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: 4px; }
-    label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: var(--muted); }
-    input, select, button, textarea {
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      font-size: 0.95rem;
-      font-family: inherit;
-    }
-    button {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      cursor: pointer;
-      font-weight: 600;
-    }
-    button:hover { background: var(--primary-dark); }
-    button.secondary { background: #475569; }
-    button.warn { background: var(--accent); }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-    .toolbar > * { flex: 1 1 200px; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td {
-      border-bottom: 1px solid var(--border);
-      padding: 10px 8px;
-      text-align: right;
-      white-space: nowrap;
-    }
-    th { background: #f8fafc; font-weight: 700; }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
-    .badge-vip { background: var(--vip); color: var(--vip-text); }
-    .badge-ok { background: var(--ok); color: var(--ok-text); }
-    .hidden { display: none; }
-    .status-bar { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة ومتابعة العملاء - فروع الصعيد</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --primary: #0f172a; --accent: #eab308; --accent-hover: #ca8a04;
+            --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
+            --border: #e2e8f0; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; --info: #3b82f6;
+        }
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+        body { margin: 0; background-color: var(--bg); color: var(--text); }
+        .login-wrapper {
+            min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 20px;
+        }
+        .login-card {
+            background: var(--card); padding: 32px; border-radius: 16px; width: 100%; max-width: 420px;
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); text-align: center;
+        }
+        .login-card h1 { margin: 0 0 8px; font-size: 22px; color: var(--primary); }
+        .login-card p { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+        .form-group { text-align: right; margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+        select, input[type="password"], input[type="text"], input[type="number"] {
+            width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; outline: none; background: #fff;
+        }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 12px 20px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; width: 100%;
+        }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-accent { background: var(--accent); color: var(--primary); }
+        .btn-sm { padding: 6px 12px; font-size: 12px; width: auto; border-radius: 8px; }
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .navbar {
+            background: var(--primary); color: #fff; padding: 14px 20px;
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+            position: sticky; top: 0; z-index: 100;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; }
+        .brand span.badge { background: var(--accent); color: var(--primary); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+        .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .container { max-width: 1360px; margin: 0 auto; padding: 20px; }
+        .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+        .tab {
+            padding: 10px 18px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+            font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--muted);
+        }
+        .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .kpi-card {
+            background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04); cursor: pointer;
+        }
+        .kpi-title { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+        .kpi-value { font-size: 24px; font-weight: 800; color: var(--primary); }
+        .kpi-sub { font-size: 11px; margin-top: 4px; font-weight: 600; }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 16px;
+            margin-bottom: 22px;
+        }
+        .chart-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .chart-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: var(--primary);
+            margin: 0;
+        }
+        .chart-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 20px;
+            background: #f1f5f9;
+            color: var(--primary);
+        }
+        .chart-canvas-wrap {
+            position: relative;
+            height: 220px;
+            width: 100%;
+        }
+
+        .controls-bar {
+            background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border);
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px;
+        }
+        .table-wrapper { background: var(--card); border-radius: 12px; border: 1px solid var(--border); overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 980px; }
+        th { background: #f1f5f9; padding: 12px 14px; text-align: right; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+        td { padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
+        .pill { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; display: inline-block; }
+        .pill-vip { background: #fef3c7; color: #b45309; }
+        .pill-regular { background: #dcfce7; color: #15803d; }
+        .pill-new { background: #dbeafe; color: #1d4ed8; }
+        .pill-risk { background: #ffedd5; color: #c2410c; }
+        .pill-absent { background: #fee2e2; color: #b91c1c; }
+        .pill-conflict { background: #f3e8ff; color: #6b21a8; margin-top: 4px; }
+        .risk-low { color: var(--success); font-weight: 700; }
+        .risk-med { color: var(--warning); font-weight: 700; }
+        .risk-high { color: var(--danger); font-weight: 700; }
+        .action-btns { display: flex; gap: 6px; }
+        .icon-btn {
+            width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+            text-decoration: none; border: none; cursor: pointer; font-size: 14px;
+        }
+        .btn-call { background: #e0f2fe; color: #0369a1; }
+        .btn-wa { background: #dcfce7; color: #15803d; }
+        .btn-view { background: #f1f5f9; color: #334155; }
+        .modal-backdrop {
+            position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: none;
+            align-items: center; justify-content: center; padding: 16px; z-index: 999;
+        }
+        .modal { background: #fff; border-radius: 16px; width: 100%; max-width: 650px; max-height: 90vh; overflow-y: auto; padding: 24px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 16px; }
+        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+        .detail-box { background: #f8fafc; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); }
+        .detail-box small { color: var(--muted); display: block; font-size: 11px; }
+        .upload-zone {
+            border: 2px dashed #cbd5e1; border-radius: 16px; padding: 40px 20px; text-align: center; background: #fff; cursor: pointer;
+        }
+        .log-box {
+            margin-top: 12px; background: #0f172a; color: #e2e8f0; border-radius: 10px;
+            padding: 12px; font-size: 12px; max-height: 240px; overflow-y: auto;
+            direction: ltr; text-align: left; font-family: monospace; line-height: 1.5;
+        }
+        .hidden { display: none !important; }
+        .loader { text-align: center; padding: 20px; font-weight: 700; color: var(--primary); }
+    </style>
 </head>
 <body>
-  <header>
-    <h1>نظام متابعة العملاء والحوالات — الفروع والمناطق</h1>
-    <div id="sessionInfo" class="hidden"></div>
-  </header>
 
-  <div class="container">
-    <!-- شاشة تسجيل الدخول -->
-    <div id="loginCard" class="card">
-      <h2>تسجيل الدخول</h2>
-      <div class="grid-login">
-        <div>
-          <label for="branchSelect">الفرع / الحساب</label>
-          <select id="branchSelect">
-            <option value="">جاري التحميل...</option>
-          </select>
+<div id="loginScreen" class="login-wrapper">
+    <div class="login-card">
+        <div style="width:56px;height:56px;background:#fef3c7;color:#b45309;border-radius:14px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;">
+            <i data-lucide="shield-check" style="width:30px;height:30px;"></i>
         </div>
-        <div>
-          <label for="pinInput">الرقم السري (PIN)</label>
-          <input type="password" id="pinInput" placeholder="أدخل الرقم السري" />
+        <h1>بوابة عملاء فروع الصعيد</h1>
+        <p>دخول مديري الفروع والإدارة المؤمن</p>
+
+        <div class="form-group">
+            <label>اختر الفرع (حساب المدير)</label>
+            <select id="branchSelect">
+                <option value="BENI_SUEF">ريمت بني سويف</option>
+                <option value="ADMIN_ALL">إدارة منطقة الصعيد (كل الفروع)</option>
+                <option value="ASYUT">ريمت أسيوط</option>
+                <option value="SOHAG">ريمت سوهاج</option>
+                <option value="QENA">ريمت قنا</option>
+                <option value="LUXOR">ريمت الأقصر</option>
+                <option value="HURGHADA">ريمت الغردقة</option>
+            </select>
         </div>
-        <div>
-          <button id="loginBtn" type="button">دخول</button>
+        <div class="form-group">
+            <label>كود الدخول الخاص بالمدير</label>
+            <input type="password" id="pinInput" placeholder="أدخل كود الدخول..." onkeydown="if(event.key==='Enter') handleLogin()">
         </div>
-      </div>
-      <div id="loginStatus" class="status-bar"></div>
+        <button class="btn btn-primary" id="loginBtn" onclick="handleLogin()">دخول مؤمن</button>
+        <p id="loginError" style="color:var(--danger);margin-top:12px;font-weight:700;font-size:13px;" class="hidden"></p>
+        <p id="dbStatusMsg" style="color:var(--muted);margin-top:8px;font-size:11px;">اتصال مشفر بقاعدة البيانات</p>
     </div>
+</div>
 
-    <!-- لوحة العمل الرئيسية -->
-    <div id="appSection" class="hidden">
-      <div class="kpis">
-        <div class="kpi"><div class="label">عدد العملاء (الفعلي)</div><div id="kpiCustomers" class="val">0</div></div>
-        <div class="kpi"><div class="label">عملاء VIP</div><div id="kpiVip" class="val">0</div></div>
-        <div class="kpi"><div class="label">إجمالي الحوالات (Frequency)</div><div id="kpiTxns" class="val">0</div></div>
-        <div class="kpi"><div class="label">الإجمالي الموحّد (EGP)</div><div id="kpiNormalized" class="val">0</div></div>
-      </div>
-
-      <!-- رفع ملفات الحوالات -->
-      <div class="card">
-        <h3>رفع ملف حركات الفرع (Excel / CSV)</h3>
-        <div class="toolbar">
-          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
-          <button id="uploadBtn" class="warn" type="button">رفع ومعالجة الملف</button>
-          <button id="logoutBtn" class="secondary" type="button">تسجيل خروج</button>
+<div id="appScreen" class="hidden">
+    <header class="navbar">
+        <div class="brand">
+            <i data-lucide="users"></i>
+            <span id="currentBranchTitle">ريمت بني سويف</span>
+            <span class="badge" id="regionBadge">حساب المدير</span>
         </div>
-        <div id="uploadStatus" class="status-bar"></div>
-      </div>
-
-      <!-- البحث والفلترة -->
-      <div class="card">
-        <h3>العملاء والبحث المباشر (الاسم / التليفون / MTCN)</h3>
-        <div class="toolbar">
-          <input type="text" id="searchInput" placeholder="ابحث برقم مثل 1112623809 أو الاسم أو MTCN..." />
-          <select id="targetBranchSelect" class="hidden">
-            <option value="ALL">كل الفروع</option>
-          </select>
-          <select id="segmentFilter">
-            <option value="ALL">كل الشرائح</option>
-            <option value="VIP">VIP</option>
-            <option value="منتظم">منتظم</option>
-            <option value="جديد">جديد</option>
-            <option value="في خطر">في خطر</option>
-            <option value="غياب 3 شهور">غياب 3 شهور</option>
-            <option value="غياب 6 شهور">غياب 6 شهور</option>
-            <option value="منقطع +سنة">منقطع +سنة</option>
-          </select>
-          <button id="searchBtn" type="button">بحث</button>
-          <button id="reloadAllBtn" class="secondary" type="button">جلب الكل</button>
+        <div class="nav-actions">
+            <select id="adminBranchFilter" class="hidden" style="padding:6px 12px;width:auto;background:#1e293b;color:#fff;border-color:#334155;" onchange="loadCustomers()">
+                <option value="ALL">كل فروع الصعيد (مجمع)</option>
+            </select>
+            <button class="btn btn-sm btn-accent" onclick="switchTab('uploadTab')">
+                <i data-lucide="upload-cloud" style="width:16px;"></i> رفع لوجات الفرع
+            </button>
+            <button class="btn btn-sm btn-outline" style="color:#fff;border-color:#475569;" onclick="logout()">خروج</button>
         </div>
-        <div id="dataStatus" class="status-bar"></div>
+    </header>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>الفرع</th>
-                <th>المستلم</th>
-                <th>التليفون</th>
-                <th>الشريحة</th>
-                <th>RFM</th>
-                <th>عدد الحوالات</th>
-                <th>EGP</th>
-                <th>USD</th>
-                <th>EUR</th>
-                <th>آخر حركة</th>
-                <th>أرقام MTCN</th>
-              </tr>
-            </thead>
-            <tbody id="customersTbody"></tbody>
-          </table>
+    <div class="container">
+        <div class="tabs">
+            <div class="tab active" id="tab-dashboard" onclick="switchTab('dashboardTab')">لوحة المتابعة والعملاء</div>
+            <div class="tab" id="tab-upload" onclick="switchTab('uploadTab')">رفع وتجميع اللوجات</div>
+            <div class="tab hidden" id="tab-settings" onclick="switchTab('settingsTab')">إدارة الفروع والأكواد والأسعار</div>
         </div>
-      </div>
+
+        <div id="dashboardTab">
+            <div class="kpi-grid">
+                <div class="kpi-card" onclick="quickFilter('ALL')">
+                    <div class="kpi-title">إجمالي قاعدة العملاء</div>
+                    <div class="kpi-value" id="kpiTotal">0</div>
+                    <div class="kpi-sub" style="color:var(--muted);">عرض الكل</div>
+                </div>
+                <div class="kpi-card" onclick="quickFilter('VIP')">
+                    <div class="kpi-title">عملاء VIP (الصفوة)</div>
+                    <div class="kpi-value" style="color:#b45309;" id="kpiVip">0</div>
+                    <div class="kpi-sub" style="color:#b45309;">أعلى تقييم وتكرار</div>
+                </div>
+                <div class="kpi-card" onclick="quickFilter('منتظم')">
+                    <div class="kpi-title">عملاء منتظمون</div>
+                    <div class="kpi-value" style="color:var(--success);" id="kpiRegular">0</div>
+                    <div class="kpi-sub" style="color:var(--success);">نشطون شهرياً</div>
+                </div>
+                <div class="kpi-card" onclick="quickFilter('جديد')">
+                    <div class="kpi-title">عملاء جدد</div>
+                    <div class="kpi-value" style="color:var(--info);" id="kpiNew">0</div>
+                    <div class="kpi-sub" style="color:var(--info);">أول زيارة مؤخراً</div>
+                </div>
+                <div class="kpi-card" onclick="quickFilter('في خطر')">
+                    <div class="kpi-title">منتظمون غابوا (في خطر)</div>
+                    <div class="kpi-value" style="color:#c2410c;" id="kpiRisk">0</div>
+                    <div class="kpi-sub" style="color:#c2410c;">أولوية اتصال فورية</div>
+                </div>
+                <div class="kpi-card" onclick="quickFilter('ABSENT_ALL')">
+                    <div class="kpi-title">منقطعون (3 شهور فأكثر)</div>
+                    <div class="kpi-value" style="color:var(--danger);" id="kpiAbsent">0</div>
+                    <div class="kpi-sub" style="color:var(--danger);">3 شهور / 6 شهور / +سنة</div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3 class="chart-title">حركة التحويلات حسب الشهور ومقارنة بالشهر السابق</h3>
+                        <span class="chart-badge" id="monthCompareBadge">-</span>
+                    </div>
+                    <div class="chart-canvas-wrap">
+                        <canvas id="txnsMonthlyChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3 class="chart-title">العملاء الجدد حسب الشهور</h3>
+                        <span class="chart-badge" id="newCustomersBadge">0 جديد</span>
+                    </div>
+                    <div class="chart-canvas-wrap">
+                        <canvas id="newCustomersChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3 class="chart-title">حركة التحويلات وتصنيف العملاء خلال الفترة</h3>
+                        <span class="chart-badge" id="periodTxnsBadge">0 حوالة</span>
+                    </div>
+                    <div class="chart-canvas-wrap">
+                        <canvas id="periodSegmentsChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls-bar">
+                <input type="text" id="searchInput" placeholder="بحث بالاسم أو رقم التليفون (مثل 1112623809) أو MTCN..." onkeyup="handleSearchInput()" onkeydown="if(event.key==='Enter') executeServerSearch()">
+                <select id="segmentFilter" onchange="renderTable()">
+                    <option value="ALL">كل التصنيفات (الكل)</option>
+                    <option value="VIP">عملاء VIP</option>
+                    <option value="منتظم">عملاء منتظمون</option>
+                    <option value="جديد">عملاء جدد</option>
+                    <option value="في خطر">في خطر (منتظم غاب مؤقتاً)</option>
+                    <option value="غياب 3 شهور">غياب 3 شهور (91 - 180 يوم)</option>
+                    <option value="غياب 6 شهور">غياب 6 شهور (181 - 365 يوم)</option>
+                    <option value="منقطع +سنة">منقطع أكثر من سنة (+365 يوم)</option>
+                </select>
+                <select id="riskFilter" onchange="renderTable()">
+                    <option value="ALL">كل مستويات المخاطر</option>
+                    <option value="مرتفع">مخاطر مرتفعة (مراجعة KYC)</option>
+                    <option value="متوسط">مخاطر متوسطة</option>
+                    <option value="طبيعي">طبيعي</option>
+                </select>
+                <select id="sortFilter" onchange="renderTable()">
+                    <option value="rfm_desc">الترتيب: الأعلى سكور (RFM)</option>
+                    <option value="recency_asc">الترتيب: الأحدث زيارة</option>
+                    <option value="recency_desc">الترتيب: الأطول غياباً</option>
+                    <option value="freq_desc">الترتيب: الأكثر حوالات</option>
+                </select>
+                <button class="btn btn-outline" onclick="exportFilteredExcel()">
+                    <i data-lucide="download" style="width:16px;"></i> تصدير القائمة Excel
+                </button>
+            </div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>اسم العميل</th>
+                            <th>التليفون (والبديل)</th>
+                            <th>التصنيف</th>
+                            <th>السكور (من 5)</th>
+                            <th>آخر زيارة / الغياب</th>
+                            <th>الحوالات</th>
+                            <th>إجمالي المسحوب (بالعملات)</th>
+                            <th>المخاطر (راسلين/دول)</th>
+                            <th>تواصل ومتابعة</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customersTableBody">
+                        <tr><td colspan="9" class="loader">جاري تحميل بيانات العملاء...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="uploadTab" class="hidden">
+            <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:920px;margin:0 auto;">
+                <h2 style="margin-top:0;">رفع وتجميع لوجات الفرع (الشهور والسنوات السابقة)</h2>
+                <p style="color:var(--muted);font-size:14px;line-height:1.6;">
+                    ارفع أي ملف لوج (حالي أو قديم أو غير مرتب، حتى لو الاسم غير موجود ويوجد رقم التليفون أو MTCN). يتعرف النظام تلقائياً على الفرع أو يضيف أي فرع/بنك جديد، ويطابق أرقام التليفونات بالعملاء تلقائياً، ويمنع التكرار عبر <b>MTCN</b>، ويرصد تعارض الأسماء (<b>conflict_names</b>)، ويعيد حساب السكور والعملات (EGP / USD / EUR) على كامل أرشيف الفرع.
+                </p>
+
+                <div class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
+                    <i data-lucide="file-spreadsheet" style="width:48px;height:48px;color:var(--primary);margin-bottom:10px;"></i>
+                    <h3 style="margin:0 0 6px;">اضغط هنا لاختيار ملف الإكسل أو الـ CSV</h3>
+                    <small style="color:var(--muted);">يدعم ملفات .xlsx و .xls و .csv</small>
+                    <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="processExcelUpload(event)">
+                </div>
+
+                <div id="uploadStatus" class="hidden" style="margin-top:20px;padding:16px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);">
+                    <div id="uploadProgressText" style="font-weight:700;margin-bottom:8px;">جاري قراءة الملف...</div>
+                    <div style="width:100%;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;margin-bottom:10px;">
+                        <div id="uploadProgressBar" style="width:0%;height:100%;background:var(--success);transition:0.3s;"></div>
+                    </div>
+                    <div id="uploadLogBox" class="log-box hidden"></div>
+                </div>
+
+                <div style="margin-top:28px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                        <h3 style="margin:0;">سجل عمليات الرفع المحفوظ في قاعدة البيانات</h3>
+                        <button class="btn btn-sm btn-outline" onclick="loadUploadLogsTable()">تحديث السجل</button>
+                    </div>
+                    <div class="table-wrapper">
+                        <table style="min-width:650px;">
+                            <thead>
+                                <tr>
+                                    <th>التاريخ والوقت</th>
+                                    <th>اسم الملف</th>
+                                    <th>الفرع المستهدف</th>
+                                    <th>الحركات السليمة</th>
+                                    <th>المتخطاة</th>
+                                    <th>الحالة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="uploadLogsTableBody">
+                                <tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد سجلات بعد.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="settingsTab" class="hidden">
+            <div style="background:#fff;padding:24px;border-radius:16px;border:1px solid var(--border);max-width:850px;margin:0 auto;">
+                <h2 style="margin-top:0;">إعدادات أسعار الصرف (لتوحيد تقييم السكور)</h2>
+                <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin-bottom:30px;">
+                    <div>
+                        <label style="font-size:12px;font-weight:700;">سعر الدولار مقابل الجنيه (USD)</label>
+                        <input type="number" id="usdRateInput" step="0.1" value="50">
+                    </div>
+                    <div>
+                        <label style="font-size:12px;font-weight:700;">سعر اليورو مقابل الجنيه (EUR)</label>
+                        <input type="number" id="eurRateInput" step="0.1" value="54">
+                    </div>
+                    <button class="btn btn-primary" onclick="saveRates()">حفظ الأسعار</button>
+                </div>
+
+                <h3>إضافة فرع أو بنك جديد وتغيير أكواد الدخول</h3>
+                <p style="font-size:12px;color:var(--muted);margin-top:-8px;">يمكنك إضافة فرع/بنك جديد يدوياً أو تحديث كود دخوله، كما يضيف النظام تلقائياً أي فرع جديد يظهر في اللوج المرفوع.</p>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-bottom:16px;">
+                    <input type="text" id="newBranchAcc" placeholder="كود الفرع أو البنك (مثلاً BDC_BNS)">
+                    <input type="text" id="newBranchName" placeholder="اسم الفرع أو البنك الجديد">
+                    <input type="text" id="newBranchPin" placeholder="كود الدخول للمدير">
+                    <button class="btn btn-accent" onclick="addOrUpdateBranch()">حفظ / تحديث</button>
+                </div>
+                <div class="table-wrapper">
+                    <table style="min-width:500px;">
+                        <thead>
+                            <tr><th>كود الفرع</th><th>اسم الفرع</th><th>حالة الأمان</th></tr>
+                        </thead>
+                        <tbody id="branchesSettingsTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div>
-  </div>
+</div>
 
-  <script>
-    const SUPABASE_URL = "YOUR_SUPABASE_URL";
-    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+<div id="customerModal" class="modal-backdrop">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 style="margin:0;" id="mName">اسم العميل</h3>
+            <button class="btn btn-sm btn-outline" onclick="closeModal()">إغلاق</button>
+        </div>
+        <div class="detail-grid" id="mDetailsGrid"></div>
+        <div style="background:#f8fafc;padding:14px;border-radius:12px;border:1px solid var(--border);margin-top:14px;">
+            <label style="font-weight:700;font-size:13px;display:block;margin-bottom:8px;">تسجيل نتيجة التواصل / المتابعة:</label>
+            <select id="mContactStatus" style="margin-bottom:10px;">
+                <option value="لم يتم التواصل">لم يتم التواصل بعد</option>
+                <option value="تم التواصل - سيزور الفرع قريباً">تم التواصل - سيزور الفرع قريباً</option>
+                <option value="تم إرسال رسالة واتساب">تم إرسال رسالة واتساب</option>
+                <option value="الراسل مسافر / لا يوجد تحويل حالياً">الراسل مسافر / لا يوجد تحويل حالياً</option>
+                <option value="رقم الهاتف مغلق / غير صحيح">رقم الهاتف مغلق / غير صحيح</option>
+            </select>
+            <input type="text" id="mContactNotes" placeholder="أضف ملاحظة..." style="margin-bottom:10px;">
+            <button class="btn btn-primary" onclick="saveCustomerFollowup()">حفظ حالة المتابعة</button>
+        </div>
+    </div>
+</div>
 
-    const el = (id) => document.getElementById(id);
+<script>
+    const SUPABASE_URL = 'https://zgtkgahujquqwcubzjku.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpndGtnYWh1anF1cXdjdWJ6amt1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMTAwNjUsImV4cCI6MjExMTc4NjA2NX0.TYr5xo43hSdMWPhBP0ptSFbk8D0I8xv7WyHmpQeX_hM';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    let sb = null;
-    let session = {
-      acc: "",
-      pin: "",
-      branchName: "",
-      isAdmin: false
+    let branchesNamesMap = new Map([
+        ['BENI_SUEF', 'ريمت بني سويف'],
+        ['BM - BEBA', 'BM - BEBA'],
+        ['ADMIN_ALL', 'إدارة منطقة الصعيد (كل الفروع)'],
+        ['ASYUT', 'ريمت أسيوط'],
+        ['SOHAG', 'ريمت سوهاج'],
+        ['QENA', 'ريمت قنا'],
+        ['LUXOR', 'ريمت الأقصر'],
+        ['HURGHADA', 'ريمت الغردقة']
+    ]);
+
+    let authSession = { acc: null, pin: null, isAdmin: false, branchName: '' };
+    let allCustomers = [];
+    let filteredCustomers = [];
+    let exchangeRates = { usd_to_egp: 50, eur_to_egp: 54 };
+    let selectedCustomerId = null;
+    let searchDebounceTimer = null;
+
+    let failedAttempts = 0;
+    let lockoutUntil = 0;
+
+    let chartsInstances = {
+        monthlyTxns: null,
+        newCustomers: null,
+        periodSegments: null
     };
 
-    function loadScriptFallback(src) {
-      return new Promise((resolve, reject) => {
-        const s = document.createElement("script");
-        s.src = src;
-        s.onload = resolve;
-        s.onerror = reject;
-        document.head.appendChild(s);
-      });
+    function onlyDigits(rawVal) {
+        return String(rawVal || '').replace(/[^0-9]/g, '');
     }
 
-    async function ensureDependencies() {
-      if (!window.supabase) {
-        try {
-          await loadScriptFallback("https://unpkg.com/@supabase/supabase-js@2");
-        } catch (_) {}
-      }
-      if (!window.XLSX) {
-        try {
-          await loadScriptFallback("https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js");
-        } catch (_) {}
-      }
-
-      if (!window.supabase) {
-        el("loginStatus").textContent = "تعذر تحميل مكتبة Supabase. تأكد من الاتصال بالإنترنت أو عدم حجب CDN.";
-        return false;
-      }
-
-      if (
-        !SUPABASE_URL ||
-        !SUPABASE_ANON_KEY ||
-        SUPABASE_URL.includes("YOUR_SUPABASE_URL") ||
-        SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY")
-      ) {
-        el("loginStatus").textContent = "يرجى وضع SUPABASE_URL و SUPABASE_ANON_KEY الحقيقيين داخل index.html.";
-        return false;
-      }
-
-      if (!sb) {
-        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      }
-      return true;
+    function cleanMtcn(rawMtcn) {
+        let s = String(rawMtcn || '').trim();
+        if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
+        return onlyDigits(s);
     }
+
+    function normalizePhone(rawPhone) {
+        let s = String(rawPhone || '').trim();
+        if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
+        let digits = onlyDigits(s);
+        if (!digits) return '';
+        if (digits.startsWith('0020') && digits.length > 4) digits = digits.slice(4);
+        else if (digits.startsWith('20') && digits.length >= 11) digits = digits.slice(2);
+        if (digits.length === 10 && digits.startsWith('1')) digits = '0' + digits;
+        return digits;
+    }
+
+    function parseDateToIso(rawDate) {
+        const todayIso = new Date().toISOString().split('T')[0];
+        if (!rawDate) return todayIso;
+
+        if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+            const y = rawDate.getFullYear();
+            const m = String(rawDate.getMonth() + 1).padStart(2, '0');
+            const d = String(rawDate.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        if (typeof rawDate === 'number' && rawDate > 20000) {
+            const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+            const dt = new Date(excelEpoch.getTime() + rawDate * 86400000);
+            if (!isNaN(dt.getTime())) {
+                return dt.toISOString().split('T')[0];
+            }
+        }
+
+        const str = String(rawDate).trim();
+        if (!str) return todayIso;
+
+        const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (isoMatch) {
+            return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+        }
+
+        const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (dmyMatch) {
+            const p1 = parseInt(dmyMatch[1], 10);
+            const p2 = parseInt(dmyMatch[2], 10);
+            const yr = dmyMatch[3];
+            let month = p1, day = p2;
+            if (p1 > 12 && p2 <= 12) {
+                day = p1; month = p2;
+            } else if (p2 > 12 && p1 <= 12) {
+                month = p1; day = p2;
+            }
+            return `${yr}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        }
+
+        const parsed = new Date(str);
+        if (!isNaN(parsed.getTime())) {
+            const y = parsed.getFullYear();
+            const m = String(parsed.getMonth() + 1).padStart(2, '0');
+            const d = String(parsed.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        return todayIso;
+    }
+
+    function formatBranchDisplayName(rawVal) {
+        const s = String(rawVal || '').trim().replace(/\s+/g, ' ');
+        if (!s) return 'ريمت بني سويف';
+        const upper = s.toUpperCase();
+        if (upper === 'BM - BEBA' || upper === 'BM_BEBA' || upper.includes('BEBA') || s.includes('ببا')) return 'BM - BEBA';
+        if (upper === 'BENI_SUEF' || upper.includes('BANI') || upper.includes('BENI') || upper.includes('SWAIF') || upper.includes('SUEF') || s.includes('بني سويف')) return 'ريمت بني سويف';
+        if (upper === 'ASYUT' || upper.includes('ASYUT') || upper.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) return 'ريمت أسيوط';
+        if (upper === 'SOHAG' || upper.includes('SOHAG') || s.includes('سوهاج')) return 'ريمت سوهاج';
+        if (upper === 'QENA' || upper.includes('QENA') || s.includes('قنا')) return 'ريمت قنا';
+        if (upper === 'LUXOR' || upper.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) return 'ريمت الأقصر';
+        if (upper === 'HURGHADA' || upper.includes('HURGHADA') || s.includes('الغردقة')) return 'ريمت الغردقة';
+        return s;
+    }
+
+    function normalizeBranchCode(rawVal) {
+        const s = String(rawVal || '').trim().toUpperCase();
+        if (!s) return 'BENI_SUEF';
+        if (s === 'ADMIN_ALL') return 'ADMIN_ALL';
+        if (s === 'BM - BEBA' || s === 'BM_BEBA' || s.includes('BEBA') || s.includes('ببا')) return 'BM - BEBA';
+        if (s.includes('BANI') || s.includes('BENI') || s.includes('SWAIF') || s.includes('SUEF') || s.includes('بني سويف')) return 'BENI_SUEF';
+        if (s.includes('ASYUT') || s.includes('ASSIUT') || s.includes('أسيوط') || s.includes('اسيوط')) return 'ASYUT';
+        if (s.includes('SOHAG') || s.includes('سوهاج')) return 'SOHAG';
+        if (s.includes('QENA') || s.includes('قنا')) return 'QENA';
+        if (s.includes('LUXOR') || s.includes('الأقصر') || s.includes('الاقصر')) return 'LUXOR';
+        if (s.includes('HURGHADA') || s.includes('الغردقة')) return 'HURGHADA';
+        const cleanedCode = s.replace(/[^A-Z0-9 -]+/g, '_').replace(/^_+|_+$/g, '');
+        return cleanedCode || 'EXT_BRANCH';
+    }
+
+    function refreshAdminBranchFilterOptions() {
+        if (!authSession.isAdmin) return;
+        const adminFilter = document.getElementById('adminBranchFilter');
+        const prevVal = adminFilter.value || 'ALL';
+        adminFilter.classList.remove('hidden');
+        adminFilter.innerHTML = '<option value="ALL">كل فروع الصعيد (مجمع)</option>';
+        branchesNamesMap.forEach((name, code) => {
+            if (code !== 'ADMIN_ALL') {
+                adminFilter.innerHTML += `<option value="${code}">${name}</option>`;
+            }
+        });
+        if ([...adminFilter.options].some(o => o.value === prevVal)) {
+            adminFilter.value = prevVal;
+        }
+    }
+
+    function appendUploadLog(msg) {
+        const logBox = document.getElementById('uploadLogBox');
+        logBox.classList.remove('hidden');
+        const timeStr = new Date().toLocaleTimeString('en-GB');
+        logBox.innerHTML += `[${timeStr}] ${msg}<br>`;
+        logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    window.onload = async () => {
+        if (window.lucide) lucide.createIcons();
+        await loadLoginBranches();
+    };
 
     async function loadLoginBranches() {
-      const ready = await ensureDependencies();
-      if (!ready) return;
-
-      const { data, error } = await sb.rpc("get_login_branches");
-      if (error) {
-        el("loginStatus").textContent = "تعذر تحميل الفروع: " + error.message;
-        return;
-      }
-
-      const select = el("branchSelect");
-      const adminSelect = el("targetBranchSelect");
-      select.innerHTML = "";
-      adminSelect.innerHTML = `<option value="ALL">كل الفروع</option>`;
-
-      (data || []).forEach((b) => {
-        const opt = document.createElement("option");
-        opt.value = b.branch_account_no;
-        opt.textContent = `${b.branch_name} (${b.branch_account_no})`;
-        select.appendChild(opt);
-
-        if (b.branch_account_no !== "ADMIN_ALL") {
-          const opt2 = document.createElement("option");
-          opt2.value = b.branch_account_no;
-          opt2.textContent = `${b.branch_name} (${b.branch_account_no})`;
-          adminSelect.appendChild(opt2);
-        }
-      });
-    }
-
-    async function login() {
-      const ready = await ensureDependencies();
-      if (!ready) return;
-
-      const acc = el("branchSelect").value;
-      const pin = el("pinInput").value.trim();
-      if (!acc || !pin) {
-        el("loginStatus").textContent = "اختر الفرع وأدخل الرقم السري.";
-        return;
-      }
-
-      el("loginStatus").textContent = "جاري التحقق...";
-      const { data, error } = await sb.rpc("auth_branch_login", {
-        p_branch_acc: acc,
-        p_pin: pin
-      });
-
-      if (error || !data || data.length === 0) {
-        el("loginStatus").textContent = error ? "خطأ: " + error.message : "بيانات الدخول غير صحيحة.";
-        return;
-      }
-
-      const user = data[0];
-      session = {
-        acc: user.branch_account_no,
-        pin,
-        branchName: user.branch_name,
-        isAdmin: Boolean(user.is_admin)
-      };
-
-      el("loginCard").classList.add("hidden");
-      el("appSection").classList.remove("hidden");
-      el("sessionInfo").classList.remove("hidden");
-      el("sessionInfo").textContent = `${session.branchName} — ${session.acc}`;
-
-      if (session.isAdmin) {
-        el("targetBranchSelect").classList.remove("hidden");
-      } else {
-        el("targetBranchSelect").classList.add("hidden");
-      }
-
-      await fetchAllCustomersPaged();
-    }
-
-    async function fetchAllCustomersPaged(searchTerm = "") {
-      const ready = await ensureDependencies();
-      if (!ready) return;
-
-      el("dataStatus").textContent = "جاري جلب البيانات...";
-      const pageSize = 1000;
-      let from = 0;
-      let rows = [];
-      const targetBranch = session.isAdmin ? el("targetBranchSelect").value : session.acc;
-      const rpcName = searchTerm.trim() ? "search_customers_by_query" : "get_authorized_customers";
-
-      while (true) {
-        const params = searchTerm.trim()
-          ? {
-              p_auth_acc: session.acc,
-              p_auth_pin: session.pin,
-              p_target_branch: targetBranch,
-              p_search_term: searchTerm.trim()
+        try {
+            const { data, error } = await sb.rpc('get_login_branches');
+            if (!error && data && data.length > 0) {
+                const sel = document.getElementById('branchSelect');
+                sel.innerHTML = '';
+                branchesNamesMap.clear();
+                data.forEach(b => {
+                    branchesNamesMap.set(b.branch_account_no, b.branch_name);
+                    sel.innerHTML += `<option value="${b.branch_account_no}">${b.branch_name}</option>`;
+                });
+                refreshAdminBranchFilterOptions();
             }
-          : {
-              p_auth_acc: session.acc,
-              p_auth_pin: session.pin,
-              p_target_branch: targetBranch
+        } catch (e) {}
+    }
+
+    async function handleLogin() {
+        const now = Date.now();
+        const err = document.getElementById('loginError');
+
+        if (now < lockoutUntil) {
+            const secs = Math.ceil((lockoutUntil - now) / 1000);
+            err.textContent = `تم إيقاف المحاولات مؤقتاً لأسباب أمنية. حاول بعد ${secs} ثانية.`;
+            err.classList.remove('hidden');
+            return;
+        }
+
+        const acc = document.getElementById('branchSelect').value;
+        const pin = document.getElementById('pinInput').value.trim();
+
+        if (!acc || !pin) {
+            err.textContent = 'يرجى اختيار الفرع وإدخال كود الدخول.';
+            err.classList.remove('hidden');
+            return;
+        }
+
+        const { data, error } = await sb.rpc('auth_branch_login', { p_branch_acc: acc, p_pin: pin });
+
+        if (error || !data || data.length === 0) {
+            failedAttempts += 1;
+            if (failedAttempts >= 3) {
+                lockoutUntil = Date.now() + (3 * 60 * 1000);
+                failedAttempts = 0;
+                err.textContent = 'تجاوزت الحد المسموح (3 محاولات). تم قفل الدخول لمدة 3 دقائق.';
+            } else {
+                err.textContent = `كود الدخول غير صحيح! (محاولة ${failedAttempts} من 3)`;
+            }
+            err.classList.remove('hidden');
+            return;
+        }
+
+        failedAttempts = 0;
+        err.classList.add('hidden');
+        const info = data[0];
+        authSession = {
+            acc: info.branch_account_no,
+            pin: pin,
+            isAdmin: info.is_admin,
+            branchName: info.branch_name
+        };
+        exchangeRates = {
+            usd_to_egp: Number(info.usd_to_egp) || 50,
+            eur_to_egp: Number(info.eur_to_egp) || 54
+        };
+
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appScreen').classList.remove('hidden');
+        document.getElementById('currentBranchTitle').textContent = info.branch_name;
+
+        if (info.is_admin) {
+            document.getElementById('regionBadge').textContent = 'حساب الإدارة العامة';
+            document.getElementById('tab-settings').classList.remove('hidden');
+            refreshAdminBranchFilterOptions();
+            document.getElementById('usdRateInput').value = exchangeRates.usd_to_egp;
+            document.getElementById('eurRateInput').value = exchangeRates.eur_to_egp;
+            await loadAdminBranchesTable();
+        } else {
+            document.getElementById('regionBadge').textContent = 'مدير الفرع';
+            document.getElementById('tab-settings').classList.add('hidden');
+            document.getElementById('adminBranchFilter').classList.add('hidden');
+        }
+
+        await loadCustomers();
+        await loadUploadLogsTable();
+    }
+
+    function logout() {
+        authSession = { acc: null, pin: null, isAdmin: false, branchName: '' };
+        location.reload();
+    }
+
+    function switchTab(tabId) {
+        if (tabId === 'settingsTab' && !authSession.isAdmin) return;
+        ['dashboardTab', 'uploadTab', 'settingsTab'].forEach(id => document.getElementById(id).classList.add('hidden'));
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.getElementById(tabId).classList.remove('hidden');
+        if (tabId === 'dashboardTab') {
+            document.getElementById('tab-dashboard').classList.add('active');
+            renderCharts();
+        }
+        if (tabId === 'uploadTab') {
+            document.getElementById('tab-upload').classList.add('active');
+            loadUploadLogsTable();
+        }
+        if (tabId === 'settingsTab') {
+            document.getElementById('tab-settings').classList.add('active');
+            loadAdminBranchesTable();
+        }
+    }
+
+    async function loadUploadLogsTable() {
+        if (!authSession.acc || !authSession.pin) return;
+        try {
+            const { data, error } = await sb.rpc('get_upload_logs', {
+                p_auth_acc: authSession.acc,
+                p_auth_pin: authSession.pin
+            });
+            const tbody = document.getElementById('uploadLogsTableBody');
+            if (error || !data || !data.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد سجلات رفع محفوظة بعد.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(row => {
+                const dt = new Date(row.uploaded_at).toLocaleString('ar-EG');
+                return `
+                    <tr>
+                        <td>${dt}</td>
+                        <td><strong>${row.file_name}</strong></td>
+                        <td>${getBranchName(row.target_branch_acc)}</td>
+                        <td><strong style="color:var(--success);">${row.valid_txns_count}</strong></td>
+                        <td>${row.skipped_rows_count}</td>
+                        <td><small>${row.status_msg}</small></td>
+                    </tr>
+                `;
+            }).join('');
+        } catch (e) {}
+    }
+
+    // جلب كل العملاء على دفعات (1000 صف لكل دفعة) لتجاوز حد PostgREST API
+    async function fetchAllRpcPages(rpcName, params) {
+        const pageSize = 1000;
+        let from = 0;
+        let allRows = [];
+
+        while (true) {
+            const { data, error } = await sb
+                .rpc(rpcName, params)
+                .range(from, from + pageSize - 1);
+
+            if (error) throw error;
+            if (!data || data.length === 0) break;
+
+            allRows = allRows.concat(data);
+            if (data.length < pageSize) break;
+            from += pageSize;
+        }
+        return allRows;
+    }
+
+    async function loadCustomers() {
+        const tbody = document.getElementById('customersTableBody');
+        tbody.innerHTML = '<tr><td colspan="9" class="loader">جاري جلب جميع البيانات المؤمنة...</td></tr>';
+
+        const targetBranch = authSession.isAdmin ? document.getElementById('adminBranchFilter').value : authSession.acc;
+        try {
+            const rows = await fetchAllRpcPages('get_authorized_customers', {
+                p_auth_acc: authSession.acc,
+                p_auth_pin: authSession.pin,
+                p_target_branch: targetBranch
+            });
+
+            // إزالة أي تكرار محتمل عبر customer_id
+            const uniqueMap = new Map();
+            rows.forEach(r => {
+                if (r && r.customer_id) uniqueMap.set(r.customer_id, r);
+            });
+            allCustomers = Array.from(uniqueMap.values());
+
+            updateKPIs();
+            renderCharts();
+            renderTable();
+        } catch (error) {
+            tbody.innerHTML = `<tr><td colspan="9" style="color:red;text-align:center;padding:20px;">تعذر جلب البيانات: ${error.message}</td></tr>`;
+        }
+    }
+
+    function handleSearchInput() {
+        renderTable();
+        clearTimeout(searchDebounceTimer);
+        const q = document.getElementById('searchInput').value.trim();
+        if (q.length >= 3) {
+            searchDebounceTimer = setTimeout(() => {
+                executeServerSearch(true);
+            }, 400);
+        }
+    }
+
+    async function executeServerSearch(silent = false) {
+        const q = document.getElementById('searchInput').value.trim();
+        if (!q) {
+            renderTable();
+            return;
+        }
+
+        const targetBranch = authSession.isAdmin ? document.getElementById('adminBranchFilter').value : authSession.acc;
+        try {
+            const rows = await fetchAllRpcPages('search_customers_by_query', {
+                p_auth_acc: authSession.acc,
+                p_auth_pin: authSession.pin,
+                p_target_branch: targetBranch,
+                p_search_term: q
+            });
+
+            if (rows && rows.length > 0) {
+                const map = new Map(allCustomers.map(c => [c.customer_id, c]));
+                rows.forEach(r => {
+                    if (r && r.customer_id) map.set(r.customer_id, r);
+                });
+                allCustomers = Array.from(map.values());
+                updateKPIs();
+                renderTable();
+            } else if (!silent) {
+                renderTable();
+            }
+        } catch (_) {
+            renderTable();
+        }
+    }
+
+    function updateKPIs() {
+        document.getElementById('kpiTotal').textContent = allCustomers.length.toLocaleString();
+        document.getElementById('kpiVip').textContent = allCustomers.filter(c => c.segment === 'VIP').length.toLocaleString();
+        document.getElementById('kpiRegular').textContent = allCustomers.filter(c => c.segment === 'منتظم').length.toLocaleString();
+        document.getElementById('kpiNew').textContent = allCustomers.filter(c => c.segment === 'جديد').length.toLocaleString();
+        document.getElementById('kpiRisk').textContent = allCustomers.filter(c => c.segment === 'في خطر').length.toLocaleString();
+        document.getElementById('kpiAbsent').textContent = allCustomers.filter(c => ['غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'].includes(c.segment)).length.toLocaleString();
+    }
+
+    function renderCharts() {
+        if (!window.Chart) return;
+
+        const monthTxnsMap = new Map();
+        const monthNewCustMap = new Map();
+
+        let totalPeriodTxns = 0;
+        let minDateStr = null;
+        let maxDateStr = null;
+
+        allCustomers.forEach(c => {
+            totalPeriodTxns += Number(c.frequency_count || 0);
+
+            if (c.first_txn_date) {
+                if (!minDateStr || c.first_txn_date < minDateStr) minDateStr = c.first_txn_date;
+                const firstYm = String(c.first_txn_date).slice(0, 7);
+                if (firstYm.length === 7) {
+                    monthNewCustMap.set(firstYm, (monthNewCustMap.get(firstYm) || 0) + 1);
+                }
+            }
+
+            if (c.last_txn_date) {
+                if (!maxDateStr || c.last_txn_date > maxDateStr) maxDateStr = c.last_txn_date;
+                const lastYm = String(c.last_txn_date).slice(0, 7);
+                if (lastYm.length === 7) {
+                    monthTxnsMap.set(lastYm, (monthTxnsMap.get(lastYm) || 0) + Number(c.frequency_count || 0));
+                }
+            }
+        });
+
+        const allMonthsSet = new Set([...monthTxnsMap.keys(), ...monthNewCustMap.keys()]);
+        const sortedMonths = Array.from(allMonthsSet).sort().slice(-6);
+
+        const monthlyTxnValues = sortedMonths.map(m => monthTxnsMap.get(m) || 0);
+        const monthlyNewValues = sortedMonths.map(m => monthNewCustMap.get(m) || 0);
+
+        const badgeCompare = document.getElementById('monthCompareBadge');
+        if (monthlyTxnValues.length >= 2) {
+            const prevM = monthlyTxnValues[monthlyTxnValues.length - 2];
+            const currM = monthlyTxnValues[monthlyTxnValues.length - 1];
+            if (prevM > 0) {
+                const diffPct = Math.round(((currM - prevM) / prevM) * 100);
+                badgeCompare.textContent = diffPct >= 0 ? `▲ +${diffPct}% عن الشهر السابق` : `▼ ${diffPct}% عن الشهر السابق`;
+                badgeCompare.style.background = diffPct >= 0 ? '#dcfce7' : '#fee2e2';
+                badgeCompare.style.color = diffPct >= 0 ? '#15803d' : '#b91c1c';
+            } else {
+                badgeCompare.textContent = `آخر شهر: ${currM}`;
+            }
+        } else {
+            badgeCompare.textContent = `${monthlyTxnValues.length} شهر`;
+        }
+
+        const totalNewCount = allCustomers.filter(c => c.segment === 'جديد').length;
+        document.getElementById('newCustomersBadge').textContent = `${totalNewCount} عميل جديد`;
+
+        const periodBadge = document.getElementById('periodTxnsBadge');
+        periodBadge.textContent = minDateStr && maxDateStr
+            ? `${totalPeriodTxns.toLocaleString()} حوالة (${minDateStr} ⬅️ ${maxDateStr})`
+            : `${totalPeriodTxns.toLocaleString()} حوالة`;
+
+        if (chartsInstances.monthlyTxns) chartsInstances.monthlyTxns.destroy();
+        chartsInstances.monthlyTxns = new Chart(document.getElementById('txnsMonthlyChart'), {
+            type: 'bar',
+            data: {
+                labels: sortedMonths.length ? sortedMonths : ['لا توجد بيانات'],
+                datasets: [{
+                    label: 'عدد الحوالات',
+                    data: monthlyTxnValues.length ? monthlyTxnValues : [0],
+                    backgroundColor: '#0f172a',
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        if (chartsInstances.newCustomers) chartsInstances.newCustomers.destroy();
+        chartsInstances.newCustomers = new Chart(document.getElementById('newCustomersChart'), {
+            type: 'line',
+            data: {
+                labels: sortedMonths.length ? sortedMonths : ['لا توجد بيانات'],
+                datasets: [{
+                    label: 'العملاء الجدد',
+                    data: monthlyNewValues.length ? monthlyNewValues : [0],
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        const segLabels = ['VIP', 'منتظم', 'جديد', 'في خطر', 'غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'];
+        const segCounts = segLabels.map(s => allCustomers.filter(c => c.segment === s).length);
+
+        if (chartsInstances.periodSegments) chartsInstances.periodSegments.destroy();
+        chartsInstances.periodSegments = new Chart(document.getElementById('periodSegmentsChart'), {
+            type: 'doughnut',
+            data: {
+                labels: segLabels,
+                datasets: [{
+                    data: segCounts,
+                    backgroundColor: ['#eab308', '#10b981', '#3b82f6', '#f97316', '#f59e0b', '#ef4444', '#7f1d1d']
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+            }
+        });
+    }
+
+    function quickFilter(seg) {
+        document.getElementById('segmentFilter').value = seg === 'ABSENT_ALL' ? 'ALL' : seg;
+        renderTable(seg === 'ABSENT_ALL');
+    }
+
+    function renderTable(onlyAbsent = false) {
+        const rawSearch = document.getElementById('searchInput').value.trim();
+        const searchLower = rawSearch.toLowerCase();
+        const searchDigits = onlyDigits(rawSearch);
+        const searchPhoneNorm = normalizePhone(rawSearch);
+        const searchTrimmedZeros = searchDigits.replace(/^0+/, '');
+
+        const seg = document.getElementById('segmentFilter').value;
+        const risk = document.getElementById('riskFilter').value;
+        const sort = document.getElementById('sortFilter').value;
+
+        filteredCustomers = allCustomers.filter(c => {
+            const nameStr = String(c.receiver_name || '');
+            const nameDigits = onlyDigits(nameStr);
+
+            const nameMatch = !searchLower ||
+                nameStr.toLowerCase().includes(searchLower) ||
+                (c.conflict_names && c.conflict_names.toLowerCase().includes(searchLower)) ||
+                (c.senders_list && c.senders_list.toLowerCase().includes(searchLower)) ||
+                (c.countries_list && c.countries_list.toLowerCase().includes(searchLower));
+
+            const p1Digits = onlyDigits(c.primary_phone || '');
+            const p1Norm = normalizePhone(c.primary_phone || '');
+            const p2Digits = onlyDigits(c.secondary_phones || '');
+            const mtcnDigits = cleanMtcn(c.mtcn_list || c.mtcn || '');
+
+            const phoneOrMtcnMatch = !searchDigits ||
+                (searchPhoneNorm && p1Norm.includes(searchPhoneNorm)) ||
+                p1Digits.includes(searchDigits) ||
+                (searchTrimmedZeros && p1Digits.includes(searchTrimmedZeros)) ||
+                p2Digits.includes(searchDigits) ||
+                (searchTrimmedZeros && p2Digits.includes(searchTrimmedZeros)) ||
+                (mtcnDigits && mtcnDigits.includes(searchDigits)) ||
+                (nameDigits && (nameDigits.includes(searchDigits) || (searchTrimmedZeros && nameDigits.includes(searchTrimmedZeros))));
+
+            const matchSearch = !rawSearch || nameMatch || phoneOrMtcnMatch;
+
+            let matchSeg = true;
+            if (onlyAbsent) matchSeg = ['غياب 3 شهور', 'غياب 6 شهور', 'منقطع +سنة'].includes(c.segment);
+            else if (seg !== 'ALL') matchSeg = c.segment === seg;
+
+            const matchRisk = risk === 'ALL' || c.risk_level === risk;
+            return matchSearch && matchSeg && matchRisk;
+        });
+
+        filteredCustomers.sort((a, b) => {
+            if (sort === 'rfm_desc') return (b.rfm_score || 0) - (a.rfm_score || 0);
+            if (sort === 'recency_asc') return (a.recency_days || 0) - (b.recency_days || 0);
+            if (sort === 'recency_desc') return (b.recency_days || 0) - (a.recency_days || 0);
+            if (sort === 'freq_desc') return (b.frequency_count || 0) - (a.frequency_count || 0);
+            return 0;
+        });
+
+        const tbody = document.getElementById('customersTableBody');
+        if (filteredCustomers.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--muted);">لا توجد بيانات مطابقة حالياً.</td></tr>';
+            return;
+        }
+
+        const slice = filteredCustomers.slice(0, 250);
+        tbody.innerHTML = slice.map(c => {
+            const pillClass = c.segment === 'VIP' ? 'pill-vip' :
+                              c.segment === 'منتظم' ? 'pill-regular' :
+                              c.segment === 'جديد' ? 'pill-new' :
+                              c.segment === 'في خطر' ? 'pill-risk' : 'pill-absent';
+            const riskClass = c.risk_level === 'مرتفع' ? 'risk-high' : c.risk_level === 'متوسط' ? 'risk-med' : 'risk-low';
+
+            let currenciesHtml = [];
+            if (c.total_egp > 0) currenciesHtml.push(`<b>${Number(c.total_egp).toLocaleString()}</b> EGP`);
+            if (c.total_usd > 0) currenciesHtml.push(`<b style="color:#15803d;">${Number(c.total_usd).toLocaleString()}</b> USD`);
+            if (c.total_eur > 0) currenciesHtml.push(`<b style="color:#1d4ed8;">${Number(c.total_eur).toLocaleString()}</b> EUR`);
+
+            const cleanWaPhone = onlyDigits(c.primary_phone || '');
+            const waMsg = encodeURIComponent(`أهلاً أستاذ/ة ${c.receiver_name}، نسعد دائماً بخدمتكم في شركة ريمت (ويسترن يونيون). نتمنى أن تكونوا بخير ونسعد بزيارتكم في أي وقت.`);
+            const monthsAbsent = Math.floor((c.recency_days || 0) / 30);
+            const absenceLabel = c.recency_days <= 30 ? `منذ ${c.recency_days} يوم` : `غائب ${c.recency_days} يوم (~${monthsAbsent} شهر)`;
+            const conflictBadge = c.conflict_names ? `<br><span class="pill pill-conflict" title="${c.conflict_names}">تعارض أسماء</span>` : '';
+
+            return `
+                <tr>
+                    <td><strong>${c.receiver_name}</strong>${conflictBadge}<br><small style="color:var(--muted);">${getBranchName(c.branch_account_no)}</small></td>
+                    <td dir="ltr" style="text-align:right;"><strong>${c.primary_phone || '-'}</strong>${c.secondary_phones ? `<br><small style="color:var(--info);">بديل: ${c.secondary_phones}</small>` : ''}</td>
+                    <td><span class="pill ${pillClass}">${c.segment}</span></td>
+                    <td><strong style="font-size:15px;">${c.rfm_score}</strong> <small style="color:var(--muted);">/ 5</small></td>
+                    <td><span>${c.last_txn_date || '-'}</span><br><small style="color:${c.recency_days > 60 ? 'var(--danger)' : 'var(--muted)'};font-weight:700;">${absenceLabel}</small></td>
+                    <td><strong>${c.frequency_count}</strong> حوالة</td>
+                    <td>${currenciesHtml.join('<br>') || '0'}</td>
+                    <td><span class="${riskClass}">${c.risk_level}</span><br><small style="color:var(--muted);">${c.unique_senders_count} راسل | ${c.unique_countries_count} دولة</small></td>
+                    <td>
+                        <div class="action-btns">
+                            <a href="tel:${cleanWaPhone}" class="icon-btn btn-call" title="اتصال"><i data-lucide="phone" style="width:15px;"></i></a>
+                            <a href="https://wa.me/${cleanWaPhone}?text=${waMsg}" target="_blank" class="icon-btn btn-wa" title="واتساب"><i data-lucide="message-circle" style="width:15px;"></i></a>
+                            <button class="icon-btn btn-view" onclick="openCustomerModal('${c.customer_id}')" title="التفاصيل"><i data-lucide="eye" style="width:15px;"></i></button>
+                        </div>
+                        <small style="font-size:10px;color:var(--muted);display:block;margin-top:3px;">${c.contact_status || ''}</small>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+    }
+
+    function getBranchName(accNo) {
+        return branchesNamesMap.get(accNo) || branchesNamesMap.get(normalizeBranchCode(accNo)) || accNo;
+    }
+
+    async function processExcelUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const statusBox = document.getElementById('uploadStatus');
+        const statusText = document.getElementById('uploadProgressText');
+        const bar = document.getElementById('uploadProgressBar');
+        const logBox = document.getElementById('uploadLogBox');
+
+        statusBox.classList.remove('hidden');
+        logBox.innerHTML = '';
+        logBox.classList.remove('hidden');
+        statusText.style.color = 'var(--text)';
+        statusText.textContent = 'جاري فحص الملف واكتشاف الأعمدة تلقائياً...';
+        bar.style.width = '15%';
+
+        appendUploadLog(`File selected: ${file.name}`);
+
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+
+                const matrix = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                if (!matrix.length) throw new Error('الملف فارغ تماماً!');
+
+                const headerSignals = [
+                    'MTCN', 'TXN REF', 'RECEIVER', 'BENEFICIARY', 'PAYEE', 'CLIENT', 'CUSTOMER',
+                    'PAYOUT', 'AMOUNT', 'CREATION DATE', 'CURRENCY', 'SENDER', 'COUNTRY', 'BRANCH',
+                    'TERMINAL', 'OPERATOR', 'PHONE', 'MOBILE', 'TELEPHONE',
+                    'العميل', 'المستفيد', 'الاسم', 'الحوالة', 'المبلغ', 'التاريخ', 'العملة', 'التليفون', 'الهاتف'
+                ];
+
+                let headerRowIndex = -1;
+                let bestScore = 0;
+
+                for (let i = 0; i < Math.min(40, matrix.length); i++) {
+                    const rowCells = matrix[i].map(x => String(x || '').trim().toUpperCase());
+                    const nonEmpty = rowCells.filter(Boolean);
+                    if (nonEmpty.length < 2) continue;
+
+                    let score = 0;
+                    nonEmpty.forEach(cell => {
+                        if (headerSignals.some(sig => cell.includes(sig))) score += 2;
+                    });
+                    if (score > bestScore) {
+                        bestScore = score;
+                        headerRowIndex = i;
+                    }
+                }
+
+                if (headerRowIndex === -1) {
+                    throw new Error('لم يتم العثور على صف عناوين واضح في أول 40 صفاً.');
+                }
+
+                const rawHeaderRow = matrix[headerRowIndex];
+                const headers = rawHeaderRow.map((cell, colIdx) => {
+                    const cleaned = String(cell || '').trim();
+                    return cleaned ? cleaned : `COL_${colIdx}`;
+                });
+
+                appendUploadLog(`Header row detected at row ${headerRowIndex + 1}.`);
+
+                const dataRows = matrix.slice(headerRowIndex + 1).filter(r =>
+                    Array.isArray(r) && r.some(cell => String(cell ?? '').trim() !== '')
+                );
+
+                if (!dataRows.length) throw new Error('لا توجد صفوف بيانات أسفل صف العناوين.');
+
+                const rows = dataRows.map(r => {
+                    const obj = {};
+                    headers.forEach((h, idx) => {
+                        obj[h] = r[idx] !== undefined ? r[idx] : '';
+                    });
+                    return obj;
+                });
+
+                const normalize = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+                const normCols = headers.map(c => ({ raw: c, norm: normalize(c) }));
+
+                const findColumnValue = (row, exactHints, tokenGroups) => {
+                    for (let h of exactHints) {
+                        const nh = normalize(h);
+                        const match = normCols.find(c => c.norm === nh);
+                        if (match && String(row[match.raw] ?? '').trim() !== '') {
+                            return row[match.raw];
+                        }
+                    }
+                    for (let h of exactHints) {
+                        const nh = normalize(h);
+                        const match = normCols.find(c => c.norm.includes(nh));
+                        if (match && String(row[match.raw] ?? '').trim() !== '') {
+                            return row[match.raw];
+                        }
+                    }
+                    for (let group of tokenGroups) {
+                        const match = normCols.find(c => group.every(tok => c.norm.includes(normalize(tok))));
+                        if (match && String(row[match.raw] ?? '').trim() !== '') {
+                            return row[match.raw];
+                        }
+                    }
+                    return '';
+                };
+
+                statusText.textContent = `تمت قراءة ${rows.length} صف. جاري مطابقة أرقام التليفونات واستخراج الحركات...`;
+                bar.style.width = '35%';
+
+                const phoneToNameGlobal = new Map();
+                const branchPhoneToName = new Map();
+                const phoneToAllNames = new Map();
+
+                allCustomers.forEach(c => {
+                    const name = (c.receiver_name || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                    if (!name || name.startsWith('PHONE_') || name.startsWith('MTCN_')) return;
+                    const phones = [c.primary_phone, ...(String(c.secondary_phones || '').split(','))];
+                    phones.forEach(p => {
+                        const np = normalizePhone(p);
+                        if (np.length >= 8) {
+                            phoneToNameGlobal.set(np, name);
+                            branchPhoneToName.set(`${c.branch_account_no}_${np}`, name);
+                            if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
+                            phoneToAllNames.get(np).add(name);
+                        }
+                    });
+                });
+
+                const nameExactHints = [
+                    'Receiver Name - IBAG', 'Receiver Name - WU', 'Receiver Name',
+                    'Beneficiary Name', 'Payee Name', 'Client Name', 'Customer Name',
+                    'اسم المستفيد', 'اسم العميل'
+                ];
+                const nameTokenGroups = [
+                    ['receiver', 'name'], ['beneficiary', 'name'], ['customer', 'name'],
+                    ['client', 'name'], ['payee'], ['receiver'], ['beneficiary'],
+                    ['customer'], ['اسم'], ['مستفيد'], ['عميل']
+                ];
+
+                const invalidNames = new Set([
+                    'TOTAL', 'GRAND TOTAL', 'SUBTOTAL', 'الإجمالي', 'المجموع',
+                    'N/A', 'NULL', '-', 'RECEIVER NAME - IBAG', 'RECEIVER NAME - WU'
+                ]);
+
+                rows.forEach(r => {
+                    let rawName = String(findColumnValue(r, nameExactHints, nameTokenGroups))
+                        .trim().toUpperCase().replace(/\s+/g, ' ');
+                    if (!rawName || invalidNames.has(rawName) || rawName.startsWith('PHONE_') || rawName.startsWith('MTCN_')) return;
+
+                    const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
+                    const mappedBranch = normalizeBranchCode(rawBranchFromFile);
+                    const targetBranch = authSession.isAdmin
+                        ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
+                        : authSession.acc;
+
+                    const phone = String(findColumnValue(
+                        r,
+                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
+                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
+                    )).trim();
+
+                    const np = normalizePhone(phone);
+                    if (np.length >= 8) {
+                        phoneToNameGlobal.set(np, rawName);
+                        branchPhoneToName.set(`${targetBranch}_${np}`, rawName);
+                        if (!phoneToAllNames.has(np)) phoneToAllNames.set(np, new Set());
+                        phoneToAllNames.get(np).add(rawName);
+                    }
+                });
+
+                const txnsMap = new Map();
+                const affectedBranches = new Set();
+                let skippedRows = 0;
+                let matchedByPhoneCount = 0;
+
+                rows.forEach((r, idx) => {
+                    let rawName = String(findColumnValue(r, nameExactHints, nameTokenGroups))
+                        .trim().toUpperCase().replace(/\s+/g, ' ');
+                    if (invalidNames.has(rawName)) rawName = '';
+
+                    let mtcn = cleanMtcn(findColumnValue(
+                        r,
+                        ['MTCN', 'Txn Ref No.', 'PO Number', 'رقم الحوالة'],
+                        [['mtcn'], ['txn', 'ref'], ['reference'], ['حوالة'], ['مرجع']]
+                    ));
+
+                    const rawBranchFromFile = findColumnValue(r, ['Branch Account No', 'Branch', 'الفرع'], [['branch'], ['فرع']]);
+                    const mappedBranch = normalizeBranchCode(rawBranchFromFile);
+                    const branchDisplayName = formatBranchDisplayName(rawBranchFromFile);
+                    const targetBranch = authSession.isAdmin
+                        ? (mappedBranch && mappedBranch !== 'ADMIN_ALL' ? mappedBranch : 'BENI_SUEF')
+                        : authSession.acc;
+
+                    const phone = String(findColumnValue(
+                        r,
+                        ['Receiver Telephone Number', 'Receiver Mobile', 'Phone', 'Mobile', 'التليفون', 'الهاتف'],
+                        [['receiver', 'phone'], ['receiver', 'tel'], ['receiver', 'mob'], ['telephone'], ['mobile'], ['phone'], ['تليفون'], ['هاتف'], ['موبايل']]
+                    )).trim();
+                    const np = normalizePhone(phone);
+
+                    if (!rawName && np.length >= 8) {
+                        const matchedName = branchPhoneToName.get(`${targetBranch}_${np}`) || phoneToNameGlobal.get(np);
+                        if (matchedName) {
+                            rawName = matchedName;
+                            matchedByPhoneCount++;
+                        } else {
+                            rawName = `PHONE_${np}`;
+                            matchedByPhoneCount++;
+                        }
+                    }
+
+                    if (!rawName && !mtcn) {
+                        skippedRows++;
+                        return;
+                    }
+                    if (!rawName && mtcn) {
+                        rawName = `MTCN_${mtcn}`;
+                    }
+                    if (!mtcn) {
+                        mtcn = `AUTO_${Date.now()}_${idx}`;
+                    }
+
+                    if (targetBranch !== 'ADMIN_ALL' && !branchesNamesMap.has(targetBranch)) {
+                        branchesNamesMap.set(targetBranch, branchDisplayName);
+                    }
+                    affectedBranches.add(targetBranch);
+
+                    const cDate = findColumnValue(
+                        r,
+                        ['Creation Date', 'Payout Date', 'Transaction Date', 'Date', 'تاريخ'],
+                        [['creation', 'date'], ['payout', 'date'], ['txn', 'date'], ['date'], ['تاريخ']]
+                    );
+                    const formattedDate = parseDateToIso(cDate);
+
+                    let curr = String(findColumnValue(
+                        r,
+                        ['Payout Currency', 'Currency', 'العملة'],
+                        [['currency'], ['curr'], ['عملة']]
+                    ) || 'EGP').trim().toUpperCase();
+                    if (curr.includes('USD') || curr.includes('DOLLAR') || curr.includes('$')) curr = 'USD';
+                    else if (curr.includes('EUR') || curr.includes('EURO') || curr.includes('€')) curr = 'EUR';
+                    else curr = 'EGP';
+
+                    const amtRaw = String(findColumnValue(
+                        r,
+                        ['Actual Payout Amount', 'Expected Payout Amount', 'Payout Amount', 'Amount', 'المبلغ'],
+                        [['actual', 'payout'], ['payout', 'amount'], ['amount'], ['مبلغ']]
+                    ) || '0').replace(/[^0-9.-]/g, '');
+                    const amt = parseFloat(amtRaw) || 0;
+
+                    const nameSet = phoneToAllNames.get(np);
+                    const conflictNamesStr = nameSet && nameSet.size > 1 ? Array.from(nameSet).join(' | ') : '';
+
+                    txnsMap.set(mtcn, {
+                        mtcn,
+                        txn_ref_no: String(findColumnValue(r, ['Txn Ref No.', 'Txn Ref'], [['txn', 'ref']]) || ''),
+                        branch_account_no: targetBranch,
+                        branch_name_hint: branchesNamesMap.get(targetBranch) || branchDisplayName,
+                        terminal_id: String(findColumnValue(r, ['Terminal Id'], [['terminal']]) || ''),
+                        operator_id: String(findColumnValue(r, ['Operator Id'], [['operator']]) || ''),
+                        receiver_name: rawName,
+                        receiver_phone: np || phone,
+                        creation_date: formattedDate,
+                        payout_time: String(findColumnValue(r, ['Payout Time'], [['payout', 'time'], ['time']]) || ''),
+                        payout_currency: curr,
+                        actual_payout_amount: amt,
+                        sender_full_name: String(findColumnValue(r, ['Sender Full Name', 'Sender Name', 'Sender', 'الراسل'], [['sender', 'name'], ['sender'], ['راسل']]) || '').trim().toUpperCase(),
+                        sending_country: String(findColumnValue(r, ['Sending Country', 'Country', 'الدولة'], [['sending', 'country'], ['country'], ['دولة']]) || '').trim().toUpperCase(),
+                        trx_type: String(findColumnValue(r, ['TRX Type', 'Type'], [['trx', 'type'], ['type']]) || '').trim(),
+                        conflict_names: conflictNamesStr
+                    });
+                });
+
+                const txnsArray = Array.from(txnsMap.values());
+                appendUploadLog(`Valid transactions: ${txnsArray.length} | Matched by phone: ${matchedByPhoneCount} | Skipped rows: ${skippedRows}`);
+
+                if (txnsArray.length === 0) {
+                    throw new Error('لم يتم العثور على صفوف حركات أو عملاء صالحة في الملف.');
+                }
+
+                statusText.textContent = `جاري حفظ ${txnsArray.length} حركة في قاعدة البيانات...`;
+                bar.style.width = '60%';
+
+                for (let i = 0; i < txnsArray.length; i += 400) {
+                    const chunk = txnsArray.slice(i, i + 400);
+                    const { error } = await sb.rpc('upload_branch_transactions', {
+                        p_auth_acc: authSession.acc,
+                        p_auth_pin: authSession.pin,
+                        p_txns: chunk
+                    });
+                    if (error) throw error;
+                }
+
+                await loadLoginBranches();
+                if (authSession.isAdmin) await loadAdminBranchesTable();
+
+                statusText.textContent = 'جاري إعادة ترتيب التواريخ وحساب RFM والعملات على كامل أرشيف الفرع...';
+                bar.style.width = '80%';
+
+                for (let acc of affectedBranches) {
+                    await recalculateBranchCustomers(acc);
+                    appendUploadLog(`Recalculated RFM & currencies for branch: ${getBranchName(acc)} (${acc})`);
+                    try {
+                        await sb.rpc('record_upload_log', {
+                            p_auth_acc: authSession.acc,
+                            p_auth_pin: authSession.pin,
+                            p_target_branch: acc,
+                            p_file_name: file.name,
+                            p_valid_count: txnsArray.length,
+                            p_skipped_count: skippedRows,
+                            p_status_msg: `تم الرفع (مطابقة هاتف: ${matchedByPhoneCount}) وإعادة الحساب بنجاح`
+                        });
+                    } catch (e) {}
+                }
+
+                bar.style.width = '100%';
+                statusText.textContent = `تم التجميع والتحديث بنجاح! تمت معالجة ${txnsArray.length} حركة (مطابقة بالهاتف: ${matchedByPhoneCount}).`;
+                statusText.style.color = 'var(--success)';
+                appendUploadLog('Upload and recalculation completed successfully.');
+                await loadCustomers();
+                await loadUploadLogsTable();
+
+            } catch (err) {
+                statusText.textContent = 'تنبيه: ' + err.message;
+                statusText.style.color = 'var(--danger)';
+                appendUploadLog(`ERROR: ${err.message}`);
+            } finally {
+                event.target.value = '';
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    async function recalculateBranchCustomers(branchAcc) {
+        const txns = await fetchAllRpcPages('get_branch_txns_for_calc', {
+            p_auth_acc: authSession.acc,
+            p_auth_pin: authSession.pin,
+            p_target_branch: branchAcc
+        });
+        if (!txns || !txns.length) return;
+
+        const custMap = new Map();
+        const phoneNamesMap = new Map();
+        const today = new Date();
+
+        txns.forEach(t => {
+            const cleanName = (t.receiver_name || '').replace(/\s+/g, ' ').trim();
+            if (!cleanName) return;
+            const pNorm = normalizePhone(t.receiver_phone);
+            if (pNorm && !cleanName.startsWith('PHONE_') && !cleanName.startsWith('MTCN_')) {
+                if (!phoneNamesMap.has(pNorm)) phoneNamesMap.set(pNorm, new Set());
+                phoneNamesMap.get(pNorm).add(cleanName);
+            }
+        });
+
+        txns.forEach(t => {
+            const cleanName = (t.receiver_name || '').replace(/\s+/g, ' ').trim();
+            if (!cleanName) return;
+            const custId = `${branchAcc}_${cleanName}`;
+            const isoDate = parseDateToIso(t.creation_date);
+
+            if (!custMap.has(custId)) {
+                custMap.set(custId, {
+                    customer_id: custId, receiver_name: cleanName, phones: new Set(), branch_account_no: branchAcc,
+                    first_txn_date: isoDate, last_txn_date: isoDate, frequency_count: 0,
+                    total_egp: 0, total_usd: 0, total_eur: 0, senders: new Set(), countries: new Set(),
+                    mtcns: new Set(), conflictNamesSet: new Set()
+                });
+            }
+
+            const c = custMap.get(custId);
+            if (t.receiver_phone) {
+                c.phones.add(t.receiver_phone);
+                const pNorm = normalizePhone(t.receiver_phone);
+                const pSet = phoneNamesMap.get(pNorm);
+                if (pSet && pSet.size > 1) {
+                    pSet.forEach(nm => c.conflictNamesSet.add(nm));
+                }
+            }
+            const mClean = cleanMtcn(t.mtcn);
+            if (mClean) c.mtcns.add(mClean);
+
+            if (isoDate < c.first_txn_date) c.first_txn_date = isoDate;
+            if (isoDate > c.last_txn_date) c.last_txn_date = isoDate;
+            c.frequency_count += 1;
+
+            if (t.payout_currency === 'USD') c.total_usd += Number(t.actual_payout_amount || 0);
+            else if (t.payout_currency === 'EUR') c.total_eur += Number(t.actual_payout_amount || 0);
+            else c.total_egp += Number(t.actual_payout_amount || 0);
+
+            if (t.sender_full_name) c.senders.add(t.sender_full_name);
+            if (t.sending_country) c.countries.add(t.sending_country);
+        });
+
+        const customersArr = Array.from(custMap.values()).map(c => {
+            const lastDate = new Date(c.last_txn_date + 'T00:00:00');
+            const firstDate = new Date(c.first_txn_date + 'T00:00:00');
+            const recencyDays = Math.max(0, Math.floor((today - lastDate) / (1000 * 60 * 60 * 24)));
+            const firstDays = Math.max(0, Math.floor((today - firstDate) / (1000 * 60 * 60 * 24)));
+            const normalizedEgp = c.total_egp + (c.total_usd * exchangeRates.usd_to_egp) + (c.total_eur * exchangeRates.eur_to_egp);
+            const phonesArr = Array.from(c.phones);
+            return {
+                ...c,
+                recencyDays,
+                firstDays,
+                normalizedEgp,
+                primary_phone: phonesArr[0] || '',
+                secondary_phones: phonesArr.slice(1).join(' , '),
+                mtcn_list: Array.from(c.mtcns).join(' | '),
+                conflict_names: c.conflictNamesSet.size > 1 ? Array.from(c.conflictNamesSet).join(' | ') : ''
             };
+        });
 
-        const { data, error } = await sb
-          .rpc(rpcName, params)
-          .range(from, from + pageSize - 1);
+        const sortedByMoney = [...customersArr].sort((a, b) => a.normalizedEgp - b.normalizedEgp);
+        const totalN = sortedByMoney.length;
 
-        if (error) {
-          el("dataStatus").textContent = "خطأ أثناء الجلب: " + error.message;
-          return;
+        const finalRecords = customersArr.map(c => {
+            let rScore = 1;
+            if (c.recencyDays <= 30) rScore = 5;
+            else if (c.recencyDays <= 60) rScore = 4;
+            else if (c.recencyDays <= 90) rScore = 3;
+            else if (c.recencyDays <= 180) rScore = 2;
+
+            let fScore = 1;
+            if (c.frequency_count >= 10) fScore = 5;
+            else if (c.frequency_count >= 6) fScore = 4;
+            else if (c.frequency_count >= 3) fScore = 3;
+            else if (c.frequency_count === 2) fScore = 2;
+
+            const rankIdx = sortedByMoney.findIndex(x => x.customer_id === c.customer_id);
+            const pct = totalN > 1 ? rankIdx / (totalN - 1) : 1;
+            let mScore = 1;
+            if (pct >= 0.8) mScore = 5;
+            else if (pct >= 0.6) mScore = 4;
+            else if (pct >= 0.4) mScore = 3;
+            else if (pct >= 0.2) mScore = 2;
+
+            const rfmScore = Number(((rScore * 0.40) + (fScore * 0.35) + (mScore * 0.25)).toFixed(2));
+
+            let segment = 'منتظم';
+            if (c.recencyDays > 365) segment = 'منقطع +سنة';
+            else if (c.recencyDays > 180) segment = 'غياب 6 شهور';
+            else if (c.recencyDays > 90) segment = 'غياب 3 شهور';
+            else if (c.recencyDays >= 45 && (fScore >= 3 || mScore >= 4)) segment = 'في خطر';
+            else if (c.firstDays <= 30 && c.frequency_count <= 2) segment = 'جديد';
+            else if (rfmScore >= 4.0 && c.frequency_count >= 5 && c.recencyDays < 45) segment = 'VIP';
+            else if (rfmScore >= 3.0) segment = 'منتظم';
+            else segment = 'في خطر';
+
+            const uSenders = c.senders.size;
+            const uCountries = c.countries.size;
+            let riskLevel = 'طبيعي';
+            if (uSenders >= 5 || uCountries >= 3) riskLevel = 'مرتفع';
+            else if (uSenders >= 3 || uCountries === 2) riskLevel = 'متوسط';
+
+            return {
+                customer_id: c.customer_id, receiver_name: c.receiver_name, primary_phone: c.primary_phone,
+                secondary_phones: c.secondary_phones, branch_account_no: c.branch_account_no,
+                first_txn_date: c.first_txn_date, last_txn_date: c.last_txn_date, recency_days: c.recencyDays,
+                frequency_count: c.frequency_count, total_egp: c.total_egp, total_usd: c.total_usd, total_eur: c.total_eur,
+                normalized_egp: c.normalizedEgp, r_score: rScore, f_score: fScore, m_score: mScore, rfm_score: rfmScore,
+                segment: segment, unique_senders_count: uSenders, senders_list: Array.from(c.senders).join(' | '),
+                unique_countries_count: uCountries, countries_list: Array.from(c.countries).join(' | '), risk_level: riskLevel,
+                mtcn_list: c.mtcn_list, conflict_names: c.conflict_names
+            };
+        });
+
+        for (let i = 0; i < finalRecords.length; i += 400) {
+            const chunk = finalRecords.slice(i, i + 400);
+            const { error: upsertErr } = await sb.rpc('upsert_branch_customers', {
+                p_auth_acc: authSession.acc,
+                p_auth_pin: authSession.pin,
+                p_customers: chunk
+            });
+            if (upsertErr) throw upsertErr;
         }
-        if (!data || data.length === 0) break;
-
-        rows = rows.concat(data);
-        if (data.length < pageSize) break;
-        from += pageSize;
-      }
-
-      renderCustomers(rows);
     }
 
-    function renderCustomers(rows) {
-      const seg = el("segmentFilter").value;
-      const filtered = seg === "ALL" ? rows : rows.filter((r) => r.segment === seg);
+    function openCustomerModal(custId) {
+        const c = allCustomers.find(x => x.customer_id === custId);
+        if (!c) return;
+        selectedCustomerId = custId;
+        document.getElementById('mName').textContent = c.receiver_name;
+        document.getElementById('mContactStatus').value = c.contact_status || 'لم يتم التواصل';
+        document.getElementById('mContactNotes').value = c.contact_notes || '';
 
-      const vipCount = filtered.filter((r) => r.segment === "VIP").length;
-      const totalFreq = filtered.reduce((acc, r) => acc + Number(r.frequency_count || 0), 0);
-      const totalNorm = filtered.reduce((acc, r) => acc + Number(r.normalized_egp || 0), 0);
-
-      el("kpiCustomers").textContent = filtered.length.toLocaleString("en-US");
-      el("kpiVip").textContent = vipCount.toLocaleString("en-US");
-      el("kpiTxns").textContent = totalFreq.toLocaleString("en-US");
-      el("kpiNormalized").textContent = Math.round(totalNorm).toLocaleString("en-US");
-      el("dataStatus").textContent = `تم عرض ${filtered.length} عميل (من أصل ${rows.length} مجلوبين).`;
-
-      const tbody = el("customersTbody");
-      tbody.innerHTML = "";
-
-      filtered.forEach((c) => {
-        const tr = document.createElement("tr");
-        const badgeClass = c.segment === "VIP" ? "badge badge-vip" : "badge badge-ok";
-        tr.innerHTML = `
-          <td>${c.branch_account_no || ""}</td>
-          <td>${c.receiver_name || ""}</td>
-          <td>${c.primary_phone || ""}</td>
-          <td><span class="${badgeClass}">${c.segment || ""}</span></td>
-          <td>${c.rfm_score ?? ""}</td>
-          <td>${c.frequency_count ?? 0}</td>
-          <td>${Number(c.total_egp || 0).toLocaleString("en-US")}</td>
-          <td>${Number(c.total_usd || 0).toLocaleString("en-US")}</td>
-          <td>${Number(c.total_eur || 0).toLocaleString("en-US")}</td>
-          <td>${c.last_txn_date || ""}</td>
-          <td>${c.mtcn_list || ""}</td>
+        document.getElementById('mDetailsGrid').innerHTML = `
+            <div class="detail-box"><small>التصنيف والسكور</small><strong>${c.segment} (${c.rfm_score} / 5)</strong></div>
+            <div class="detail-box"><small>الفرع</small><strong>${getBranchName(c.branch_account_no)}</strong></div>
+            <div class="detail-box"><small>التليفون الأساسي والبديل</small><strong>${c.primary_phone || '-'} ${c.secondary_phones ? `(${c.secondary_phones})` : ''}</strong></div>
+            <div class="detail-box"><small>أول زيارة / آخر زيارة</small><strong>${c.first_txn_date} ⬅️ ${c.last_txn_date}</strong></div>
+            <div class="detail-box"><small>مدة الغياب وعدد الحوالات</small><strong>غائب ${c.recency_days} يوم | ${c.frequency_count} حوالة</strong></div>
+            <div class="detail-box"><small>إجمالي المسحوب بالعملات</small><strong>${c.total_egp} EGP | ${c.total_usd} USD | ${c.total_eur} EUR</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>تعارض الأسماء (conflict_names)</small><strong>${c.conflict_names || 'لا يوجد'}</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>أرقام التحويل (MTCN)</small><strong>${c.mtcn_list || '-'}</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>الراسلون (${c.unique_senders_count})</small><strong>${c.senders_list || '-'}</strong></div>
+            <div class="detail-box" style="grid-column:1/-1;"><small>الدول المرسلة (${c.unique_countries_count}) - مستوى المخاطر: ${c.risk_level}</small><strong>${c.countries_list || '-'}</strong></div>
         `;
-        tbody.appendChild(tr);
-      });
+        document.getElementById('customerModal').style.display = 'flex';
     }
 
-    function parseExcelDate(val) {
-      if (!val) return null;
-      if (typeof val === "number" && window.XLSX) {
-        const d = window.XLSX.SSF.parse_date_code(val);
-        if (d) {
-          const mm = String(d.m).padStart(2, "0");
-          const dd = String(d.d).padStart(2, "0");
-          return `${d.y}-${mm}-${dd}`;
-        }
-      }
-      const str = String(val).trim();
-      const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-      if (isoMatch) {
-        return `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
-      }
-      const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-      if (dmyMatch) {
-        return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
-      }
-      return null;
-    }
+    function closeModal() { document.getElementById('customerModal').style.display = 'none'; }
 
-    async function handleFileUpload() {
-      const ready = await ensureDependencies();
-      if (!ready) return;
-
-      if (!window.XLSX) {
-        el("uploadStatus").textContent = "تعذر تحميل مكتبة قراءة Excel/CSV.";
-        return;
-      }
-
-      const file = el("fileInput").files[0];
-      if (!file) {
-        el("uploadStatus").textContent = "اختر ملف Excel أو CSV أولاً.";
-        return;
-      }
-
-      el("uploadStatus").textContent = "جاري قراءة الملف...";
-      const buf = await file.arrayBuffer();
-      const wb = window.XLSX.read(buf, { type: "array" });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = window.XLSX.utils.sheet_to_json(sheet, { defval: "" });
-
-      let skipped = 0;
-      const mapped = [];
-
-      rawRows.forEach((r) => {
-        const mtcn = String(r.mtcn || r.MTCN || r["رقم الحوالة"] || "").trim();
-        const creationDate = parseExcelDate(
-          r.creation_date || r.date || r["Creation Date"] || r["Date"] || r["تاريخ الإنشاء"] || r["التاريخ"]
-        );
-        if (!mtcn || !creationDate) {
-          skipped++;
-          return;
-        }
-
-        const phone = String(r.receiver_phone || r.phone || r["Receiver Phone"] || r["Phone"] || r["رقم التليفون"] || "").trim();
-        const rawName = String(r.receiver_name || r.name || r["Receiver Name"] || r["Name"] || r["اسم المستلم"] || "").trim();
-        const branchHint = String(r.branch_account_no || r.branch || r["Branch"] || r["الفرع"] || "").trim();
-
-        mapped.push({
-          mtcn,
-          txn_ref_no: String(r.txn_ref_no || r["Ref No"] || "").trim(),
-          branch_account_no: session.isAdmin && branchHint ? branchHint : session.acc,
-          branch_name_hint: branchHint || session.branchName,
-          terminal_id: String(r.terminal_id || r["Terminal"] || "").trim(),
-          operator_id: String(r.operator_id || r["Operator"] || "").trim(),
-          receiver_name: rawName || (phone ? `PHONE_${phone}` : `MTCN_${mtcn}`),
-          receiver_phone: phone,
-          creation_date: creationDate,
-          payout_time: String(r.payout_time || r["Time"] || "").trim(),
-          payout_currency: String(r.payout_currency || r.currency || r["Currency"] || r["العملة"] || "EGP").trim(),
-          actual_payout_amount: String(r.actual_payout_amount || r.amount || r["Amount"] || r["المبلغ"] || "0").replace(/,/g, "").trim(),
-          sender_full_name: String(r.sender_full_name || r.sender || r["Sender"] || r["المرسل"] || "").trim(),
-          sending_country: String(r.sending_country || r.country || r["Country"] || r["الدولة"] || "").trim(),
-          trx_type: String(r.trx_type || r["Type"] || "").trim()
-        });
-      });
-
-      if (mapped.length === 0) {
-        el("uploadStatus").textContent = "لم يتم العثور على صفوف صالحة تحتوي على MTCN وتاريخ صحيح.";
-        return;
-      }
-
-      const chunkSize = 500;
-      let totalUploaded = 0;
-
-      for (let i = 0; i < mapped.length; i += chunkSize) {
-        const chunk = mapped.slice(i, i + chunkSize);
-        el("uploadStatus").textContent = `جاري رفع الدفعة ${Math.floor(i / chunkSize) + 1} من ${Math.ceil(mapped.length / chunkSize)}...`;
-        const { data, error } = await sb.rpc("upload_branch_transactions", {
-          p_auth_acc: session.acc,
-          p_auth_pin: session.pin,
-          p_txns: chunk
+    async function saveCustomerFollowup() {
+        if (!selectedCustomerId) return;
+        const status = document.getElementById('mContactStatus').value;
+        const notes = document.getElementById('mContactNotes').value;
+        const { error } = await sb.rpc('update_customer_followup', {
+            p_auth_acc: authSession.acc,
+            p_auth_pin: authSession.pin,
+            p_customer_id: selectedCustomerId,
+            p_status: status,
+            p_notes: notes
         });
         if (error) {
-          el("uploadStatus").textContent = "خطأ أثناء الرفع: " + error.message;
-          return;
+            alert('تعذر حفظ حالة المتابعة: ' + error.message);
+            return;
         }
-        totalUploaded += Number(data || chunk.length);
-      }
-
-      await sb.rpc("record_upload_log", {
-        p_auth_acc: session.acc,
-        p_auth_pin: session.pin,
-        p_target_branch: session.acc,
-        p_file_name: file.name,
-        p_valid_count: totalUploaded,
-        p_skipped_count: skipped,
-        p_status_msg: "تم الرفع بنجاح"
-      });
-
-      el("uploadStatus").textContent = `تم رفع ${totalUploaded} حركة بنجاح (تم تخطي ${skipped} صف ناقص).`;
-      await fetchAllCustomersPaged(el("searchInput").value);
+        closeModal();
+        loadCustomers();
     }
 
-    el("loginBtn").addEventListener("click", login);
-    el("logoutBtn").addEventListener("click", () => location.reload());
-    el("uploadBtn").addEventListener("click", handleFileUpload);
-    el("searchBtn").addEventListener("click", () => fetchAllCustomersPaged(el("searchInput").value));
-    el("reloadAllBtn").addEventListener("click", () => {
-      el("searchInput").value = "";
-      fetchAllCustomersPaged("");
-    });
-    el("segmentFilter").addEventListener("change", () => fetchAllCustomersPaged(el("searchInput").value));
-    el("targetBranchSelect").addEventListener("change", () => fetchAllCustomersPaged(el("searchInput").value));
-    el("searchInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") fetchAllCustomersPaged(el("searchInput").value);
-    });
+    async function saveRates() {
+        if (!authSession.isAdmin) return;
+        const usd = parseFloat(document.getElementById('usdRateInput').value) || 50;
+        const eur = parseFloat(document.getElementById('eurRateInput').value) || 54;
+        const { error } = await sb.rpc('admin_save_rates', { p_auth_pin: authSession.pin, p_usd: usd, p_eur: eur });
+        if (error) {
+            alert('تعذر حفظ أسعار الصرف: ' + error.message);
+            return;
+        }
+        exchangeRates = { usd_to_egp: usd, eur_to_egp: eur };
+        alert('تم حفظ أسعار الصرف بنجاح!');
+    }
 
-    loadLoginBranches();
-  </script>
+    async function loadAdminBranchesTable() {
+        if (!authSession.isAdmin) return;
+        const { data } = await sb.rpc('admin_get_branches_info', { p_auth_pin: authSession.pin });
+        const tbody = document.getElementById('branchesSettingsTable');
+        tbody.innerHTML = (data || []).map(b => `
+            <tr>
+                <td><strong>${b.branch_account_no}</strong></td>
+                <td>${b.branch_name}</td>
+                <td><span class="pill pill-regular">مشفر ومؤمن</span></td>
+            </tr>
+        `).join('');
+    }
+
+    async function addOrUpdateBranch() {
+        if (!authSession.isAdmin) return;
+        const acc = document.getElementById('newBranchAcc').value.trim();
+        const name = document.getElementById('newBranchName').value.trim();
+        const newPin = document.getElementById('newBranchPin').value.trim();
+        if (!acc || !name || !newPin) return alert('يرجى إدخال كود الفرع والاسم وكود الدخول الجديد');
+        const { error } = await sb.rpc('admin_upsert_branch', {
+            p_auth_pin: authSession.pin,
+            p_acc: acc,
+            p_name: name,
+            p_new_pin: newPin
+        });
+        if (error) {
+            alert('تعذر تحديث بيانات الفرع: ' + error.message);
+            return;
+        }
+        document.getElementById('newBranchAcc').value = '';
+        document.getElementById('newBranchName').value = '';
+        document.getElementById('newBranchPin').value = '';
+        await loadAdminBranchesTable();
+        await loadLoginBranches();
+        alert('تم تحديث بيانات الفرع وتشفير كود الدخول بنجاح!');
+    }
+
+    function exportFilteredExcel() {
+        if (!filteredCustomers.length) return alert('لا توجد بيانات لتصديرها');
+        const exportData = filteredCustomers.map(c => ({
+            'اسم العميل': c.receiver_name,
+            'تعارض الأسماء': c.conflict_names || '',
+            'التليفون الأساسي': c.primary_phone,
+            'التليفون البديل': c.secondary_phones,
+            'أرقام التحويل MTCN': c.mtcn_list || '',
+            'الفرع': getBranchName(c.branch_account_no),
+            'التصنيف': c.segment,
+            'السكور': c.rfm_score,
+            'آخر زيارة': c.last_txn_date,
+            'أيام الغياب': c.recency_days,
+            'عدد الحوالات': c.frequency_count,
+            'إجمالي EGP': c.total_egp,
+            'إجمالي USD': c.total_usd,
+            'إجمالي EUR': c.total_eur,
+            'عدد الراسلين': c.unique_senders_count,
+            'عدد الدول': c.unique_countries_count,
+            'مستوى المخاطر': c.risk_level,
+            'حالة التواصل': c.contact_status,
+            'ملاحظات': c.contact_notes
+        }));
+        const ws = XLSX.utils.json_to_sheet(exportData);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'العملاء');
+        XLSX.writeFile(wb, `Rimmit_Customers_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+</script>
 </body>
 </html>
