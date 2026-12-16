@@ -1,75 +1,560 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>نظام إدارة ومتابعة العملاء - فروع الصعيد</title>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        :root {
-            --primary: #0f172a; --accent: #eab308; --accent-hover: #ca8a04;
-            --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
-            --border: #e2e8f0; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; --info: #3b82f6;
-        }
-        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
-        body { margin: 0; background-color: var(--bg); color: var(--text); }
-        .login-wrapper {
-            min-height: 100vh; display: flex; align-items: center; justify-content: center;
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); padding: 20px;
-        }
-        .login-card {
-            background: var(--card); padding: 32px; border-radius: 16px; width: 100%; max-width: 420px;
-            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); text-align: center;
-        }
-        .login-card h1 { margin: 0 0 8px; font-size: 22px; color: var(--primary); }
-        .login-card p { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
-        .form-group { text-align: right; margin-bottom: 16px; }
-        .form-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
-        select, input[type="password"], input[type="text"], input[type="number"] {
-            width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; outline: none; background: #fff;
-        }
-        .btn {
-            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-            padding: 12px 20px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; width: 100%;
-        }
-        .btn-primary { background: var(--primary); color: #fff; }
-        .btn-accent { background: var(--accent); color: var(--primary); }
-        .btn-sm { padding: 6px 12px; font-size: 12px; width: auto; border-radius: 8px; }
-        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
-        .navbar {
-            background: var(--primary); color: #fff; padding: 14px 20px;
-            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-            position: sticky; top: 0; z-index: 100;
-        }
-        .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; }
-        .brand span.badge { background: var(--accent); color: var(--primary); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-        .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .container { max-width: 1360px; margin: 0 auto; padding: 20px; }
-        .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
-        .tab {
-            padding: 10px 18px; border-radius: 10px; background: var(--card); border: 1px solid var(--border);
-            font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--muted);
-        }
-        .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
-        .kpi-card {
-            background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border);
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04); cursor: pointer; transition: transform 0.15s ease;
-        }
-        .kpi-card:hover { transform: translateY(-2px); }
-        .kpi-title { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
-        .kpi-value { font-size: 24px; font-weight: 800; color: var(--primary); }
-        .kpi-sub { font-size: 11px; margin-top: 4px; font-weight: 600; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة متابعة العملاء والحوالات — Rimmit</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f4c81;
+      --primary-dark: #093256;
+      --accent: #d97706;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --vip: #fef3c7;
+      --vip-text: #92400e;
+      --ok: #dcfce7;
+      --ok-text: #166534;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .container { max-width: 1400px; margin: 20px auto; padding: 0 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .grid-login {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .kpi .label { font-size: 0.85rem; color: var(--muted); }
+    .kpi .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: 4px; }
+    label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: var(--muted); }
+    input, select, button, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #475569; }
+    button.warn { background: var(--accent); }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .toolbar > * { flex: 1 1 200px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 10px 8px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    th { background: #f8fafc; font-weight: 700; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .badge-vip { background: var(--vip); color: var(--vip-text); }
+    .badge-ok { background: var(--ok); color: var(--ok-text); }
+    .hidden { display: none; }
+    .status-bar { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>نظام متابعة العملاء والحوالات — الفروع والمناطق</h1>
+    <div id="sessionInfo" class="hidden"></div>
+  </header>
 
-        .charts-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-            gap: 16px;
-            margin-bottom: 22px;
+  <div class="container">
+    <!-- شاشة تسجيل الدخول -->
+    <div id="loginCard" class="card">
+      <h2>تسجيل الدخول</h2>
+      <div class="grid-login">
+        <div>
+          <label for="branchSelect">الفرع / الحساب</label>
+          <select id="branchSelect">
+            <option value="">جاري التحميل...</option>
+          </select>
+        </div>
+        <div>
+          <label for="pinInput">الرقم السري (PIN)</label>
+          <input type="password" id="pinInput" placeholder="أدخل الرقم السري" />
+        </div>
+        <div>
+          <button id="loginBtn" type="button">دخول</button>
+        </div>
+      </div>
+      <div id="loginStatus" class="status-bar"></div>
+    </div>
+
+    <!-- لوحة العمل الرئيسية -->
+    <div id="appSection" class="hidden">
+      <div class="kpis">
+        <div class="kpi"><div class="label">عدد العملاء (الفعلي)</div><div id="kpiCustomers" class="val">0</div></div>
+        <div class="kpi"><div class="label">عملاء VIP</div><div id="kpiVip" class="val">0</div></div>
+        <div class="kpi"><div class="label">إجمالي الحوالات (Frequency)</div><div id="kpiTxns" class="val">0</div></div>
+        <div class="kpi"><div class="label">الإجمالي الموحّد (EGP)</div><div id="kpiNormalized" class="val">0</div></div>
+      </div>
+
+      <!-- رفع ملفات الحوالات -->
+      <div class="card">
+        <h3>رفع ملف حركات الفرع (Excel / CSV)</h3>
+        <div class="toolbar">
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+          <button id="uploadBtn" class="warn" type="button">رفع ومعالجة الملف</button>
+          <button id="logoutBtn" class="secondary" type="button">تسجيل خروج</button>
+        </div>
+        <div id="uploadStatus" class="status-bar"></div>
+      </div>
+
+      <!-- البحث والفلترة -->
+      <div class="card">
+        <h3>العملاء والبحث المباشر (الاسم / التليفون / MTCN)</h3>
+        <div class="toolbar">
+          <input type="text" id="searchInput" placeholder="ابحث برقم مثل 1112623809 أو الاسم أو MTCN..." />
+          <select id="targetBranchSelect" class="hidden">
+            <option value="ALL">كل الفروع</option>
+          </select>
+          <select id="segmentFilter">
+            <option value="ALL">كل الشرائح</option>
+            <option value="VIP">VIP</option>
+            <option value="منتظم">منتظم</option>
+            <option value="جديد">جديد</option>
+            <option value="في خطر">في خطر</option>
+            <option value="غياب 3 شهور">غياب 3 شهور</option>
+            <option value="غياب 6 شهور">غياب 6 شهور</option>
+            <option value="منقطع +سنة">منقطع +سنة</option>
+          </select>
+          <button id="searchBtn" type="button">بحث</button>
+          <button id="reloadAllBtn" class="secondary" type="button">جلب الكل</button>
+        </div>
+        <div id="dataStatus" class="status-bar"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الفرع</th>
+                <th>المستلم</th>
+                <th>التليفون</th>
+                <th>الشريحة</th>
+                <th>RFM</th>
+                <th>عدد الحوالات</th>
+                <th>EGP</th>
+                <th>USD</th>
+                <th>EUR</th>
+                <th>آخر حركة</th>
+                <th>أرقام MTCN</th>
+              </tr>
+            </thead>
+            <tbody id="customersTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "YOUR_SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+    const el = (id) => document.getElementById(id);
+
+    let sb = null;
+    let session = {
+      acc: "",
+      pin: "",
+      branchName: "",
+      isAdmin: false
+    };
+
+    function loadScriptFallback(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensureDependencies() {
+      if (!window.supabase) {
+        try {
+          await loadScriptFallback("https://unpkg.com/@supabase/supabase-js@2");
+        } catch (_) {}
+      }
+      if (!window.XLSX) {
+        try {
+          await loadScriptFallback("https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js");
+        } catch (_) {}
+      }
+
+      if (!window.supabase) {
+        el("loginStatus").textContent = "تعذر تحميل مكتبة Supabase. تأكد من الاتصال بالإنترنت أو عدم حجب CDN.";
+        return false;
+      }
+
+      if (
+        !SUPABASE_URL ||
+        !SUPABASE_ANON_KEY ||
+        SUPABASE_URL.includes("YOUR_SUPABASE_URL") ||
+        SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY")
+      ) {
+        el("loginStatus").textContent = "يرجى وضع SUPABASE_URL و SUPABASE_ANON_KEY الحقيقيين داخل index.html.";
+        return false;
+      }
+
+      if (!sb) {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      }
+      return true;
+    }
+
+    async function loadLoginBranches() {
+      const ready = await ensureDependencies();
+      if (!ready) return;
+
+      const { data, error } = await sb.rpc("get_login_branches");
+      if (error) {
+        el("loginStatus").textContent = "تعذر تحميل الفروع: " + error.message;
+        return;
+      }
+
+      const select = el("branchSelect");
+      const adminSelect = el("targetBranchSelect");
+      select.innerHTML = "";
+      adminSelect.innerHTML = `<option value="ALL">كل الفروع</option>`;
+
+      (data || []).forEach((b) => {
+        const opt = document.createElement("option");
+        opt.value = b.branch_account_no;
+        opt.textContent = `${b.branch_name} (${b.branch_account_no})`;
+        select.appendChild(opt);
+
+        if (b.branch_account_no !== "ADMIN_ALL") {
+          const opt2 = document.createElement("option");
+          opt2.value = b.branch_account_no;
+          opt2.textContent = `${b.branch_name} (${b.branch_account_no})`;
+          adminSelect.appendChild(opt2);
         }
-        .chart-card {
-            background
+      });
+    }
+
+    async function login() {
+      const ready = await ensureDependencies();
+      if (!ready) return;
+
+      const acc = el("branchSelect").value;
+      const pin = el("pinInput").value.trim();
+      if (!acc || !pin) {
+        el("loginStatus").textContent = "اختر الفرع وأدخل الرقم السري.";
+        return;
+      }
+
+      el("loginStatus").textContent = "جاري التحقق...";
+      const { data, error } = await sb.rpc("auth_branch_login", {
+        p_branch_acc: acc,
+        p_pin: pin
+      });
+
+      if (error || !data || data.length === 0) {
+        el("loginStatus").textContent = error ? "خطأ: " + error.message : "بيانات الدخول غير صحيحة.";
+        return;
+      }
+
+      const user = data[0];
+      session = {
+        acc: user.branch_account_no,
+        pin,
+        branchName: user.branch_name,
+        isAdmin: Boolean(user.is_admin)
+      };
+
+      el("loginCard").classList.add("hidden");
+      el("appSection").classList.remove("hidden");
+      el("sessionInfo").classList.remove("hidden");
+      el("sessionInfo").textContent = `${session.branchName} — ${session.acc}`;
+
+      if (session.isAdmin) {
+        el("targetBranchSelect").classList.remove("hidden");
+      } else {
+        el("targetBranchSelect").classList.add("hidden");
+      }
+
+      await fetchAllCustomersPaged();
+    }
+
+    async function fetchAllCustomersPaged(searchTerm = "") {
+      const ready = await ensureDependencies();
+      if (!ready) return;
+
+      el("dataStatus").textContent = "جاري جلب البيانات...";
+      const pageSize = 1000;
+      let from = 0;
+      let rows = [];
+      const targetBranch = session.isAdmin ? el("targetBranchSelect").value : session.acc;
+      const rpcName = searchTerm.trim() ? "search_customers_by_query" : "get_authorized_customers";
+
+      while (true) {
+        const params = searchTerm.trim()
+          ? {
+              p_auth_acc: session.acc,
+              p_auth_pin: session.pin,
+              p_target_branch: targetBranch,
+              p_search_term: searchTerm.trim()
+            }
+          : {
+              p_auth_acc: session.acc,
+              p_auth_pin: session.pin,
+              p_target_branch: targetBranch
+            };
+
+        const { data, error } = await sb
+          .rpc(rpcName, params)
+          .range(from, from + pageSize - 1);
+
+        if (error) {
+          el("dataStatus").textContent = "خطأ أثناء الجلب: " + error.message;
+          return;
+        }
+        if (!data || data.length === 0) break;
+
+        rows = rows.concat(data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+
+      renderCustomers(rows);
+    }
+
+    function renderCustomers(rows) {
+      const seg = el("segmentFilter").value;
+      const filtered = seg === "ALL" ? rows : rows.filter((r) => r.segment === seg);
+
+      const vipCount = filtered.filter((r) => r.segment === "VIP").length;
+      const totalFreq = filtered.reduce((acc, r) => acc + Number(r.frequency_count || 0), 0);
+      const totalNorm = filtered.reduce((acc, r) => acc + Number(r.normalized_egp || 0), 0);
+
+      el("kpiCustomers").textContent = filtered.length.toLocaleString("en-US");
+      el("kpiVip").textContent = vipCount.toLocaleString("en-US");
+      el("kpiTxns").textContent = totalFreq.toLocaleString("en-US");
+      el("kpiNormalized").textContent = Math.round(totalNorm).toLocaleString("en-US");
+      el("dataStatus").textContent = `تم عرض ${filtered.length} عميل (من أصل ${rows.length} مجلوبين).`;
+
+      const tbody = el("customersTbody");
+      tbody.innerHTML = "";
+
+      filtered.forEach((c) => {
+        const tr = document.createElement("tr");
+        const badgeClass = c.segment === "VIP" ? "badge badge-vip" : "badge badge-ok";
+        tr.innerHTML = `
+          <td>${c.branch_account_no || ""}</td>
+          <td>${c.receiver_name || ""}</td>
+          <td>${c.primary_phone || ""}</td>
+          <td><span class="${badgeClass}">${c.segment || ""}</span></td>
+          <td>${c.rfm_score ?? ""}</td>
+          <td>${c.frequency_count ?? 0}</td>
+          <td>${Number(c.total_egp || 0).toLocaleString("en-US")}</td>
+          <td>${Number(c.total_usd || 0).toLocaleString("en-US")}</td>
+          <td>${Number(c.total_eur || 0).toLocaleString("en-US")}</td>
+          <td>${c.last_txn_date || ""}</td>
+          <td>${c.mtcn_list || ""}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function parseExcelDate(val) {
+      if (!val) return null;
+      if (typeof val === "number" && window.XLSX) {
+        const d = window.XLSX.SSF.parse_date_code(val);
+        if (d) {
+          const mm = String(d.m).padStart(2, "0");
+          const dd = String(d.d).padStart(2, "0");
+          return `${d.y}-${mm}-${dd}`;
+        }
+      }
+      const str = String(val).trim();
+      const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+      }
+      const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (dmyMatch) {
+        return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
+      }
+      return null;
+    }
+
+    async function handleFileUpload() {
+      const ready = await ensureDependencies();
+      if (!ready) return;
+
+      if (!window.XLSX) {
+        el("uploadStatus").textContent = "تعذر تحميل مكتبة قراءة Excel/CSV.";
+        return;
+      }
+
+      const file = el("fileInput").files[0];
+      if (!file) {
+        el("uploadStatus").textContent = "اختر ملف Excel أو CSV أولاً.";
+        return;
+      }
+
+      el("uploadStatus").textContent = "جاري قراءة الملف...";
+      const buf = await file.arrayBuffer();
+      const wb = window.XLSX.read(buf, { type: "array" });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = window.XLSX.utils.sheet_to_json(sheet, { defval: "" });
+
+      let skipped = 0;
+      const mapped = [];
+
+      rawRows.forEach((r) => {
+        const mtcn = String(r.mtcn || r.MTCN || r["رقم الحوالة"] || "").trim();
+        const creationDate = parseExcelDate(
+          r.creation_date || r.date || r["Creation Date"] || r["Date"] || r["تاريخ الإنشاء"] || r["التاريخ"]
+        );
+        if (!mtcn || !creationDate) {
+          skipped++;
+          return;
+        }
+
+        const phone = String(r.receiver_phone || r.phone || r["Receiver Phone"] || r["Phone"] || r["رقم التليفون"] || "").trim();
+        const rawName = String(r.receiver_name || r.name || r["Receiver Name"] || r["Name"] || r["اسم المستلم"] || "").trim();
+        const branchHint = String(r.branch_account_no || r.branch || r["Branch"] || r["الفرع"] || "").trim();
+
+        mapped.push({
+          mtcn,
+          txn_ref_no: String(r.txn_ref_no || r["Ref No"] || "").trim(),
+          branch_account_no: session.isAdmin && branchHint ? branchHint : session.acc,
+          branch_name_hint: branchHint || session.branchName,
+          terminal_id: String(r.terminal_id || r["Terminal"] || "").trim(),
+          operator_id: String(r.operator_id || r["Operator"] || "").trim(),
+          receiver_name: rawName || (phone ? `PHONE_${phone}` : `MTCN_${mtcn}`),
+          receiver_phone: phone,
+          creation_date: creationDate,
+          payout_time: String(r.payout_time || r["Time"] || "").trim(),
+          payout_currency: String(r.payout_currency || r.currency || r["Currency"] || r["العملة"] || "EGP").trim(),
+          actual_payout_amount: String(r.actual_payout_amount || r.amount || r["Amount"] || r["المبلغ"] || "0").replace(/,/g, "").trim(),
+          sender_full_name: String(r.sender_full_name || r.sender || r["Sender"] || r["المرسل"] || "").trim(),
+          sending_country: String(r.sending_country || r.country || r["Country"] || r["الدولة"] || "").trim(),
+          trx_type: String(r.trx_type || r["Type"] || "").trim()
+        });
+      });
+
+      if (mapped.length === 0) {
+        el("uploadStatus").textContent = "لم يتم العثور على صفوف صالحة تحتوي على MTCN وتاريخ صحيح.";
+        return;
+      }
+
+      const chunkSize = 500;
+      let totalUploaded = 0;
+
+      for (let i = 0; i < mapped.length; i += chunkSize) {
+        const chunk = mapped.slice(i, i + chunkSize);
+        el("uploadStatus").textContent = `جاري رفع الدفعة ${Math.floor(i / chunkSize) + 1} من ${Math.ceil(mapped.length / chunkSize)}...`;
+        const { data, error } = await sb.rpc("upload_branch_transactions", {
+          p_auth_acc: session.acc,
+          p_auth_pin: session.pin,
+          p_txns: chunk
+        });
+        if (error) {
+          el("uploadStatus").textContent = "خطأ أثناء الرفع: " + error.message;
+          return;
+        }
+        totalUploaded += Number(data || chunk.length);
+      }
+
+      await sb.rpc("record_upload_log", {
+        p_auth_acc: session.acc,
+        p_auth_pin: session.pin,
+        p_target_branch: session.acc,
+        p_file_name: file.name,
+        p_valid_count: totalUploaded,
+        p_skipped_count: skipped,
+        p_status_msg: "تم الرفع بنجاح"
+      });
+
+      el("uploadStatus").textContent = `تم رفع ${totalUploaded} حركة بنجاح (تم تخطي ${skipped} صف ناقص).`;
+      await fetchAllCustomersPaged(el("searchInput").value);
+    }
+
+    el("loginBtn").addEventListener("click", login);
+    el("logoutBtn").addEventListener("click", () => location.reload());
+    el("uploadBtn").addEventListener("click", handleFileUpload);
+    el("searchBtn").addEventListener("click", () => fetchAllCustomersPaged(el("searchInput").value));
+    el("reloadAllBtn").addEventListener("click", () => {
+      el("searchInput").value = "";
+      fetchAllCustomersPaged("");
+    });
+    el("segmentFilter").addEventListener("change", () => fetchAllCustomersPaged(el("searchInput").value));
+    el("targetBranchSelect").addEventListener("change", () => fetchAllCustomersPaged(el("searchInput").value));
+    el("searchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") fetchAllCustomersPaged(el("searchInput").value);
+    });
+
+    loadLoginBranches();
+  </script>
+</body>
+</html>
