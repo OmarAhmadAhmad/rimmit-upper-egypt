@@ -1,0 +1,27 @@
+name: Supabase Keep-Alive Heartbeat
+
+on:
+  schedule:
+    - cron: '0 8 */3 * *' # يعمل تلقائياً كل 3 أيام الساعة 08:00 UTC (10:00 صباحاً بتوقيت مصر)
+  workflow_dispatch: # يتيح لك تشغيله يدوياً للتأكد منه في أي وقت
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase RPC
+        run: |
+          RESPONSE=$(curl -sS -o /tmp/sb_resp.txt -w "%{http_code}" \
+            -X POST "https://zgtkgahujquqwcubzjku.supabase.co/rest/v1/rpc/get_login_branches" \
+            -H "apikey: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          echo "HTTP Status: $RESPONSE"
+          if [ "$RESPONSE" -ge 200 ] && [ "$RESPONSE" -lt 300 ]; then
+            echo "Supabase heartbeat succeeded at $(date -u)"
+          else
+            echo "Supabase heartbeat failed:"
+            cat /tmp/sb_resp.txt
+            exit 1
+          fi
